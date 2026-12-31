@@ -6,7 +6,7 @@
   "description": "Interpreter for РАПИРА — the Soviet educational programming language (1985 Agat dialect).",
   "type": "module",
   "bin": {
-    "rapira": "./dist/rapira.js"
+    "rapira": "dist/rapira.js"
   },
   "files": [
     "dist",

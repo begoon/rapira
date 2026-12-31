@@ -36,20 +36,20 @@ pack:
     npm pack --dry-run
 
 # ── npm publish ────────────────────────────────────────────────────────────
-# Bump patch version and publish (matches the asm8 convention).
+# Bump the version, commit, tag and push. The tag starts
+# .github/workflows/publish.yml, which publishes via npm trusted publishing.
 
-# prepublishOnly re-runs cli:build + bun test as a safety net.
-publish: test
-    npm version patch --no-git-tag-version
-    npm publish
+publish: test typecheck
+    npm version patch -m "chore: release v%s"
+    git push --follow-tags
 
-publish-minor: test
-    npm version minor --no-git-tag-version
-    npm publish
+publish-minor: test typecheck
+    npm version minor -m "chore: release v%s"
+    git push --follow-tags
 
-publish-major: test
-    npm version major --no-git-tag-version
-    npm publish
+publish-major: test typecheck
+    npm version major -m "chore: release v%s"
+    git push --follow-tags
 
 # Dev mode: build + watch + serve on http://localhost:10000
 serve: dev
