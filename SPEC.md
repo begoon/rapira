@@ -403,7 +403,7 @@ Position 1 is the first character. Values past EOF clamp to one-past-end (subseq
 
 ## Errors
 
-Error messages are in Russian and carry a 1-based line and column, for syntax and runtime errors alike. The CLI prints `файл:строка:столбец: сообщение` followed by the source line and a caret; the playground shows the position in its status bar. In the REPL, lines are numbered across the whole session. Recursion depth is limited by the host's stack: roughly 35 000 levels of a simple function in the CLI under Node, about 5 000 under Bun, and fewer in the playground. Runaway recursion, functions outside their domain (`SQRT(-1)`, `LN(0)`) and failed file operations are ordinary runtime errors.
+Error messages are in Russian and carry a 1-based line and column, for syntax and runtime errors alike. The CLI prints `файл:строка:столбец: сообщение` followed by the source line and a caret; the playground marks the place in the editor and shows the position in its status bar. In the REPL, lines are numbered across the whole session. Recursion depth is limited by the host's stack: roughly 35 000 levels of a simple function in the CLI under Node, about 5 000 under Bun, and fewer in the playground. Runaway recursion, functions outside their domain (`SQRT(-1)`, `LN(0)`) and failed file operations are ordinary runtime errors.
 
 ## Deferred from MVP
 

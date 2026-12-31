@@ -93,6 +93,13 @@ body {
 .text-input:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
 .editor-pane .cm-editor { height: 100%; font-size: 14px; }
 
+.cm-error-line { box-shadow: inset 3px 0 0 var(--error); }
+.cm-error-mark {
+  text-decoration: underline wavy var(--error);
+  text-underline-offset: 3px;
+  background: color-mix(in srgb, var(--error) 18%, transparent);
+}
+
 .output-pane { display: grid; grid-template-rows: minmax(0, 1fr) auto; flex: 1; min-height: 0; }
 .text-output {
   white-space: pre;

@@ -12,6 +12,8 @@ import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import { bracketMatching, foldGutter } from '@codemirror/language';
 
 import { rapira, type RapiraTheme } from './lib/rapira-mode.ts';
+import { errorMarks, markError } from './lib/error-mark.ts';
+import { decodeShare, encodeShare } from './lib/share.ts';
 import { inputLines } from './lib/playground-host.ts';
 import { startRendering } from './lib/renderer.ts';
 import type { GfxEvent } from '../src/graphics.ts';
@@ -45,6 +47,7 @@ app.innerHTML = `
       <span class="run-controls">
         <button id="run-button" type="button">▶ Запустить</button>
         <button id="stop-button" type="button" disabled>■ Стоп</button>
+        <button id="share-button" type="button" title="Скопировать ссылку на программу и её данные">Поделиться</button>
       </span>
       <span id="status" class="status" role="status">готов</span>
       <label for="theme-select">Тема:</label>
@@ -78,6 +81,7 @@ const canvasHost   = document.getElementById('canvas-host')    as HTMLDivElement
 const canvas       = document.getElementById('canvas')         as HTMLCanvasElement;
 const runButton    = document.getElementById('run-button')     as HTMLButtonElement;
 const stopButton   = document.getElementById('stop-button')    as HTMLButtonElement;
+const shareButton  = document.getElementById('share-button')   as HTMLButtonElement;
 const inputElement = document.getElementById('input')          as HTMLTextAreaElement;
 const exampleSel   = document.getElementById('example-select') as HTMLSelectElement;
 const themeSel     = document.getElementById('theme-select')   as HTMLSelectElement;
@@ -134,6 +138,8 @@ let hasGraphics = false;
 function runNow(): void {
   if (!view) return;
   cancelRun();
+  const editor = view;
+  const doc = editor.state.doc;
   const current = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
   worker = current;
   stopButton.disabled = false;
@@ -155,6 +161,7 @@ function runNow(): void {
         // Clear only now, so quick reruns while typing don't flicker.
         textOutElement.textContent = '';
         hasGraphics = false;
+        markError(editor, null);
         draw = startRendering(canvas);
         break;
       case 'progress':
@@ -169,6 +176,10 @@ function runNow(): void {
         finish(`выполнено за ${r.durationMs} мс${inputNote(r.inputExhausted)}`);
         break;
       case 'error': {
+        // While typing, a run can fail on text that has since changed.
+        if (r.line && r.col && editor.state.doc.eq(doc)) {
+          markError(editor, { line: r.line, col: r.col, message: r.message });
+        }
         const where = r.line ? ` (стр. ${r.line}:${r.col})` : '';
         finish(`ошибка: ${r.message}${where}${inputNote(r.inputExhausted)}`, true);
         break;
@@ -181,7 +192,7 @@ function runNow(): void {
 
   const msg: WorkerIn = {
     kind: 'run',
-    source: view.state.doc.toString(),
+    source: doc.toString(),
     input: inputLines(inputElement.value),
   };
   current.postMessage(msg);
@@ -224,6 +235,7 @@ view = new EditorView({
       bracketMatching(),
       highlightActiveLine(),
       keymap.of([...defaultKeymap, ...historyKeymap]),
+      errorMarks,
       editorTheme.of(makeEditorExtensions(getStoredTheme())),
       EditorView.updateListener.of((u) => {
         if (u.docChanged) scheduleRun();
@@ -277,8 +289,45 @@ themeSel.addEventListener('change', () => {
   applyTheme(themeSel.value === 'dark' ? 'dark' : 'light');
 });
 
+// ---- shareable links ----
+
+shareButton.addEventListener('click', async () => {
+  if (!view) return;
+  try {
+    const hash = await encodeShare({ program: view.state.doc.toString(), input: inputElement.value });
+    window.history.replaceState(null, '', hash);
+  } catch (e) {
+    setStatus(`не удалось создать ссылку: ${(e as Error).message}`, true);
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(location.href);
+    setStatus('ссылка скопирована');
+  } catch {
+    setStatus('ссылка — в адресной строке, скопируйте её оттуда');
+  }
+});
+
+/** Show and run the program in the address bar. Returns false if there is none. */
+async function openShared(): Promise<boolean> {
+  try {
+    const shared = await decodeShare(location.hash);
+    if (!shared) return false;
+    inputElement.value = shared.input;
+    replaceDocument(shared.program);
+    runNow();
+  } catch {
+    cancelRun();
+    setStatus('ссылка повреждена: программу из неё не открыть', true);
+  }
+  return true;
+}
+
+// Pasting another link into an open playground only changes the fragment.
+window.addEventListener('hashchange', () => { void openShared(); });
+
 // ---- init ----
 
 applyTheme(getStoredTheme());
 void populateExamples();
-runNow();
+void openShared().then((opened) => { if (!opened) runNow(); });

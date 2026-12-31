@@ -1,5 +1,8 @@
 import { describe, test, expect } from 'bun:test';
 import { runWith } from '../src/interpreter.ts';
+import { EditorState } from '@codemirror/state';
+import { errorRange } from '../web/lib/error-mark.ts';
+import { decodeShare, encodeShare } from '../web/lib/share.ts';
 import { PlaygroundHost, inputLines, type Progress } from '../web/lib/playground-host.ts';
 
 function play(src: string, input = ''): { host: PlaygroundHost; sent: Progress[]; out: () => string; error?: Error } {
@@ -50,5 +53,57 @@ describe('playground host', () => {
 
   test('a drawing loop is stopped too', () => {
     expect(play('ПОКА 1 = 1 :: ВПЕРЕД(1) ВСЕ;').error?.message).toContain('Слишком много графики');
+  });
+});
+
+describe('error place in the editor', () => {
+  const marked = (text: string, line: number, col: number): string | null => {
+    const range = errorRange(EditorState.create({ doc: text }).doc, { line, col });
+    return range && text.slice(range.from, range.to);
+  };
+
+  test('covers the word, text or symbol at the position', () => {
+    expect(marked('? 1;\nОШИБКА_1();', 2, 1)).toBe('ОШИБКА_1');
+    expect(marked('? "не закрыт', 1, 3)).toBe('"не закрыт');
+    expect(marked('? 1 / 0;', 1, 5)).toBe('/');
+    expect(marked('? 😀;', 1, 3)).toBe('😀');
+  });
+
+  test('at the end of the program falls back to the last symbol', () => {
+    expect(marked('ЕСЛИ 1=1 ТО ? 1;\n\n', 3, 1)).toBe(';');
+    expect(marked('? 😀 ', 1, 6)).toBe('😀');
+  });
+
+  test('is absent when there is nothing to mark', () => {
+    expect(marked('', 1, 1)).toBeNull();
+    expect(marked('? 1;', 9, 1)).toBeNull();
+  });
+});
+
+describe('shareable links', () => {
+  test('round trip program and input', async () => {
+    const shared = { program: 'ВВОД: А;\n? "привет 😀 <¤ Б: 1 ¤>", А;\n'.repeat(50), input: 'раз\n2\n' };
+    const hash = await encodeShare(shared);
+    expect(hash).toMatch(/^#p=[A-Za-z0-9_-]+$/);
+    expect(hash.length).toBeLessThan(400);
+    expect(await decodeShare(hash)).toEqual(shared);
+    expect(await decodeShare(await encodeShare({ program: '', input: '' }))).toEqual({ program: '', input: '' });
+  });
+
+  test('a link made today keeps working', async () => {
+    expect(await decodeShare('#p=i1ayV4hRurD_YsOFHRc2Xdh6sSlGyVpJR8lQKRYA')).toEqual({ program: '? "привет";', input: '1' });
+  });
+
+  test('other fragments are ignored, damaged links rejected', async () => {
+    expect(await decodeShare('')).toBeNull();
+    expect(await decodeShare('#section')).toBeNull();
+    const hash = await encodeShare({ program: '? 1;', input: '' });
+    await expect(decodeShare(hash.slice(0, -4))).rejects.toThrow();
+    await expect(decodeShare('#p=***')).rejects.toThrow();
+  });
+
+  test('a link that unpacks to something huge is rejected', async () => {
+    const hash = await encodeShare({ program: ' '.repeat(5_000_000), input: '' });
+    await expect(decodeShare(hash)).rejects.toThrow('too large');
   });
 });

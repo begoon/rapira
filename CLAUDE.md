@@ -120,6 +120,7 @@ Most tests use the `run(src, input?)` convenience in `src/interpreter.ts`; tests
 - Light is the default theme. Theme tokens are CSS custom properties under `:root[data-theme='light']` / `[data-theme='dark']`. The CodeMirror highlight extension is also theme-aware (`web/lib/rapira-mode.ts` exports `lightHighlight` / `darkHighlight`).
 - Theme swap uses a `Compartment` and `view.dispatch({ effects: editorTheme.reconfigure(...) })` — if you forget to dispatch, the highlight palette won't update until reload.
 - The worker streams `progress` messages (`web/lib/playground-host.ts`), so Stop keeps partial output. The page clears the previous output and canvas on the worker's `start` message.
+- Share links (`web/lib/share.ts`) carry `[program, input]` as deflated JSON in the URL fragment, `#p=…`. Links people have saved depend on this format, so a change needs a new prefix.
 - Input lines come from the textarea up front. Blocking for typed input mid-run would need memory shared with the page, hence the same unavailable headers.
 
 ## Adding a new built-in
