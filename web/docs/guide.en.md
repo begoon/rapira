@@ -266,7 +266,7 @@ Programs there can also use files, which the site doesn't have. [Rapira on the c
 | `КОНТРОЛЬ` | assert |
 | `И`, `ИЛИ`, `НЕ` | and, or, not |
 | `ВИДА` | is of the same kind as |
-| `ОТКРЫТЬ`, `ЗАКРЫТЬ`, `ФАЙЛ`, `КАК` | open, close, file, as |
+| `ОТКРЫТЬ`, `ЗАКРЫТЬ`, `СТЕРЕТЬ`, `ФАЙЛ`, `КАК` | open, close, delete, file, as |
 
 ## Next
 

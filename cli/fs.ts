@@ -4,7 +4,8 @@
  * via `closeAll`); see BufferedFileSystem.
  */
 
-import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, realpathSync, unlinkSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 
 import { FileError } from '../src/errors.ts';
 import { BufferedFileSystem } from '../src/fs.ts';
@@ -37,5 +38,21 @@ export class NodeFileSystem extends BufferedFileSystem {
 
   protected save(path: string, contents: string): void {
     translated(path, () => writeFileSync(path, contents, 'utf8'));
+  }
+
+  protected remove(path: string): void {
+    // Systems differ on what unlinking a directory reports, so check first.
+    if (translated(path, () => lstatSync(path)).isDirectory()) {
+      throw new FileError(msg.aboutPath(path, msg.isDirectory));
+    }
+    translated(path, () => unlinkSync(path));
+  }
+
+  protected override identity(path: string): string {
+    try {
+      return realpathSync(path);
+    } catch {
+      return resolve(path); // not on disk yet
+    }
   }
 }

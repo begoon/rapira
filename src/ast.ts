@@ -88,6 +88,7 @@ export type Stmt =
   | { kind: 'Empty';  pos: Pos }
   | { kind: 'FileOpen';     path: Expr; handle: string; pos: Pos }
   | { kind: 'FileClose';    handle: string | null; pos: Pos }   // null: every open file
+  | { kind: 'FileErase';    path: Expr; pos: Pos }
   | { kind: 'FilePosition'; handle: string; value: Expr; pos: Pos }
   | ProcDef
   | FuncDef;

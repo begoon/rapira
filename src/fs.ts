@@ -22,6 +22,8 @@ export interface FileSystem {
   close(handle: string): void;
   /** Flush and release every open handle. */
   closeAll(): void;
+  /** Delete the file `path`. Fails if it doesn't exist or is open. */
+  erase(path: string): void;
   /** Write text to the open file under `handle`: at the end, or over the
    *  existing text at the cursor once `seek` has been called. */
   writeText(handle: string, s: string): void;
@@ -63,6 +65,10 @@ export abstract class BufferedFileSystem implements FileSystem {
   /** Contents of `path`, or '' if it doesn't exist. */
   protected abstract load(path: string): string;
   protected abstract save(path: string, contents: string): void;
+  /** Delete the file `path`, or fail if there is none. */
+  protected abstract remove(path: string): void;
+  /** The same for every spelling of a path to one file. */
+  protected identity(path: string): string { return path; }
 
   open(path: string, handle: string): void {
     this.handles.set(handle, {
@@ -75,6 +81,15 @@ export abstract class BufferedFileSystem implements FileSystem {
     if (!h) return;
     if (h.dirty) this.save(h.path, h.contents);
     this.handles.delete(handle);
+  }
+
+  erase(path: string): void {
+    // Closing an open file could save it, bringing it back.
+    const id = this.identity(path);
+    for (const h of this.handles.values()) {
+      if (this.identity(h.path) === id) throw new FileError(msg.aboutPath(path, msg.fileStillOpen));
+    }
+    this.remove(path);
   }
 
   writeText(handle: string, s: string): void {
@@ -159,6 +174,9 @@ export class InMemoryFileSystem extends BufferedFileSystem {
 
   protected load(path: string): string { return this.store.get(path) ?? ''; }
   protected save(path: string, contents: string): void { this.store.set(path, contents); }
+  protected remove(path: string): void {
+    if (!this.store.delete(path)) throw new FileError(msg.aboutPath(path, msg.noSuchFile));
+  }
 
   /** Read out the persisted store (test helper). */
   snapshot(): Map<string, string> {

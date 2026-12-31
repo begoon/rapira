@@ -172,7 +172,7 @@ These are listed in `SPEC.md`'s "Deferred from MVP" section. If you implement an
 
 - РОБИК front-end language (`[…]` predicate-set blocks, §43-46) — needs the Программистическое Руководство (Фг.00031-01 33 01) which isn't available in any archive we can reach. The `РОБИК` directive is parsed but inert.
 - Module system (`СТАРТ`, `ФИНИШ`, `ДОСТУПНО`, `МОДУЛЬ`)
-- `ЗАПЕРЕТЬ`, `ОТПЕРЕТЬ`, `СТЕРЕТЬ` file ops (file locks / erase)
+- `ЗАПЕРЕТЬ`, `ОТПЕРЕТЬ` file ops (file locks)
 - `ВВОД ИЗ ДЗУ` (Soviet disk-storage hardware concept)
 - `НА БУМАГУ` printer direction (falls back to stdout)
 - `КЛАВ`, `НАЖАТО` — interactive keyboard from a worker is awkward

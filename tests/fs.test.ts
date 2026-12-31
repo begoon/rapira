@@ -2,7 +2,11 @@ import { describe, test, expect } from 'bun:test';
 import { Interpreter, BufferedHost } from '../src/interpreter.ts';
 import { tokenize } from '../src/lexer.ts';
 import { parse } from '../src/parser.ts';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, relative } from 'node:path';
 import { InMemoryFileSystem } from '../src/fs.ts';
+import { NodeFileSystem } from '../cli/fs.ts';
 
 function runWithFs(src: string, initialFiles: Record<string, string> = {}): { out: string; fs: InMemoryFileSystem } {
   const host = new BufferedHost();
@@ -270,5 +274,48 @@ describe('Optional parts of file statements', () => {
     `);
     expect([...r.fs.snapshot()]).toEqual([['a', '1\n'], ['b', '2\n']]);
     expect(() => runWithFs('ОТКРЫТЬ "a" КАК А; ЗАКРЫТЬ; ВЫВОД В А: 1;')).toThrow('не открыт');
+  });
+});
+
+describe('СТЕРЕТЬ', () => {
+  test('deletes the named file and no other', () => {
+    const r = runWithFs('"a" -> И; СТЕРЕТЬ И + ".txt";', { 'a.txt': '1', 'b.txt': '2' });
+    expect([...r.fs.snapshot().keys()]).toEqual(['b.txt']);
+  });
+
+  test('a file can be deleted once closed, and created anew', () => {
+    const r = runWithFs(`
+      ОТКРЫТЬ "a.txt" КАК Ф; ВЫВОД В ФАЙЛ Ф: "раз"; ЗАКРЫТЬ Ф;
+      СТЕРЕТЬ "a.txt";
+      ОТКРЫТЬ "a.txt" КАК Ф; ВЫВОД В ФАЙЛ Ф: "два"; ЗАКРЫТЬ Ф;`);
+    expect(r.fs.snapshot().get('a.txt')).toBe('два\n');
+  });
+
+  test('on disk: refuses directories, missing files and open files however spelled', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'rapira-erase-'));
+    try {
+      const file = join(dir, 'a.txt');
+      const link = join(dir, 'link');
+      writeFileSync(file, 'x');
+      symlinkSync(file, link);
+      mkdirSync(join(dir, 'sub'));
+      const fs = new NodeFileSystem();
+
+      expect(() => fs.erase(join(dir, 'sub'))).toThrow('это каталог');
+      expect(() => fs.erase(join(dir, 'none'))).toThrow('нет такого файла');
+
+      fs.open(file, 'Ф');
+      expect(() => fs.erase(relative('.', file))).toThrow('файл открыт');
+      expect(() => fs.erase(link)).toThrow('файл открыт');
+      fs.close('Ф');
+
+      fs.erase(link); // the link, not what it leads to
+      expect(existsSync(link)).toBe(false);
+      expect(readFileSync(file, 'utf8')).toBe('x');
+      fs.erase(file);
+      expect(existsSync(file)).toBe(false);
+    } finally {
+      rmSync(dir, { recursive: true });
+    }
   });
 });

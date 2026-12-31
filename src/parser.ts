@@ -132,6 +132,7 @@ class Parser {
       case 'OPEN':     return this.parseFileOpen();
       case 'CLOSE':    return this.parseFileClose();
       case 'POSITION': return this.parseFilePosition();
+      case 'ERASE':    return { kind: 'FileErase', pos: this.advance().pos, path: this.parseExpression() };
       case 'ROBIK':   // language directives (§2): accepted, no effect
       case 'RAPIRA':
       case 'STEP':    // ШАГ is an answer to the debugger; like ПУСК, no effect in a program

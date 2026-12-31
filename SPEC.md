@@ -404,7 +404,15 @@ Position 1 is the first character. Values past EOF clamp to one-past-end (subseq
 
 `ПОЗИЦИЯ_В(имя)` (our addition — not in the original spec) returns the current 1-based position; the argument is the handle's name as text, e.g. `ПОЗИЦИЯ_В("Ф")`.
 
-`ЗАПЕРЕТЬ`, `ОТПЕРЕТЬ`, `СТЕРЕТЬ` are reserved keywords but not yet implemented.
+**Deleting — `СТЕРЕТЬ`** (§36) takes the file's name on disk as text, not a handle:
+
+```rapira
+СТЕРЕТЬ "data.txt";
+```
+
+The 1985 text gives only the syntax. Here deletion is immediate and permanent. It is an error if the file doesn't exist, is a directory, or is still open: close it first.
+
+`ЗАПЕРЕТЬ`, `ОТПЕРЕТЬ` are reserved keywords but not yet implemented.
 
 **Host capability**: The CLI host (`cli/index.ts` → `cli/fs.ts`) provides `NodeFileSystem` backed by `node:fs`. The web playground host omits `fs` entirely, so any file op throws `Файлы недоступны в этой среде исполнения` — keeps the playground sandboxed. Tests use `InMemoryFileSystem` from `src/fs.ts`.
 
@@ -433,6 +441,6 @@ Error messages exist in Russian and English (`src/messages.ts`): the CLI prints 
 
 - Modules (`СТАРТ`, `ФИНИШ`, `ДОСТУПНО`, `МОДУЛЬ`)
 - Robic-mode predicate sets (`'[' … ']'` blocks)
-- File-state operators `ЗАПЕРЕТЬ`, `ОТПЕРЕТЬ`, `СТЕРЕТЬ`
+- File-state operators `ЗАПЕРЕТЬ`, `ОТПЕРЕТЬ`
 - `ВВОД ИЗ ДЗУ` (DZU = disk-storage; not modelled)
 - `НА БУМАГУ` printer direction (currently falls back to stdout)

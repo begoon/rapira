@@ -463,6 +463,15 @@ export class Interpreter {
         this.fileOp('ЗАКРЫТЬ', s.pos, () => s.handle === null ? fs.closeAll() : fs.close(s.handle));
         return;
       }
+      case 'FileErase': {
+        const fs = this.requireFs(s.pos);
+        const path = this.evalExpr(s.path, env);
+        if (path.kind !== 'text') {
+          throw new RuntimeError(msg.expectsGot('СТЕРЕТЬ', 'path', path), s.pos);
+        }
+        this.fileOp('СТЕРЕТЬ', s.pos, () => fs.erase(path.value));
+        return;
+      }
       case 'FilePosition': {
         const fs = this.requireFs(s.pos);
         const v = this.evalExpr(s.value, env);

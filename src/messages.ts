@@ -233,6 +233,7 @@ export const msg = {
   /** `reason`, said about a statement or built-in. */
   within: (name: string, reason: Message) => say(`${name}: ${reason.ru}`, `${name}: ${reason.en}`),
   aboutPath: (path: string, reason: Message) => say(`«${path}»: ${reason.ru}`, `“${path}”: ${reason.en}`),
+  fileStillOpen: say('файл открыт, сначала закройте его', 'the file is open, close it first'),
   noSuchFile: say('нет такого файла или каталога', 'no such file or directory'),
   notDirectory: say('часть пути не является каталогом', 'a part of the path is not a directory'),
   isDirectory: say('это каталог, а не файл', 'this is a directory, not a file'),
