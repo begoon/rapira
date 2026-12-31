@@ -4,6 +4,8 @@ What changed for people who use Rapira, on the command line (`npx rapira`) and a
 
 ## Unreleased
 
+## 0.10.0 — 2026-12-31
+
 ### Changed
 
 - A number is printed with a space before it, as on the Agat: `? 3+4, 15*67;` prints ` 7 1005`, not `71005`. Where a text ends with a space before a number, you will now see two. To print a number without the space, give a width: `Х:1`. Numbers written to a file have the space too.
