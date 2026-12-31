@@ -12,7 +12,7 @@ import { EMPTY, rInt, typeName, type RValue } from '../values.ts';
 import { RuntimeError } from '../errors.ts';
 
 function intArg(v: RValue, name: string, i: number): number {
-  if (v.kind === 'int')  return v.value;
+  if (v.kind === 'int')  return Number(v.value);
   if (v.kind === 'real') return Math.round(v.value);
   throw new RuntimeError(`${name}: аргумент ${i + 1} должен быть числом (got ${typeName(v)})`);
 }

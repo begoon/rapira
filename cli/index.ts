@@ -90,10 +90,9 @@ class ConsoleHost implements Host {
         this.inputBuffer.push(...lines);
     }
 
-    readLine(): string {
+    readLine(): string | null {
         if (this.inputBuffer.length > 0) return this.inputBuffer.shift()!;
-        // For interpreter callers, EOF is indistinguishable from an empty line.
-        return readLineSync() ?? "";
+        return readLineSync();
     }
 
     pause(ms: number): void {
@@ -113,8 +112,7 @@ class ConsoleHost implements Host {
  *   - null when stdin is at EOF (Ctrl-D / closed pipe)
  *
  * The REPL distinguishes the second case ("submit buffer") from the third
- * ("quit"); other callers coerce null → "" since the interpreter has no
- * separate EOF concept.
+ * ("quit"); for ВВОД the third means end of input.
  */
 function readLineSync(): string | null {
     const chunks: number[] = [];
@@ -154,6 +152,17 @@ function reportError(e: unknown, source: string, sourceName: string): void {
     }
 }
 
+/** Save files the program left open. Returns false (after reporting) on failure. */
+function flushFiles(host: ConsoleHost, source: string, sourceName: string): boolean {
+    try {
+        host.fs.closeAll();
+        return true;
+    } catch (e) {
+        reportError(e, source, sourceName);
+        return false;
+    }
+}
+
 // ---- Run a file ----
 
 function runFile(path: string, args: Args): void {
@@ -161,14 +170,16 @@ function runFile(path: string, args: Args): void {
     const gfx = args.svgOut ? new BufferingSink() : undefined;
     const host = new ConsoleHost(gfx ?? noopSink());
     const interp = new Interpreter(host);
+    let ok = true;
     try {
         interp.run(parse(tokenize(source)));
     } catch (e) {
         reportError(e, source, path);
-        process.exit(1);
-    } finally {
-        host.fs.closeAll(); // flush any files left open by the program
+        ok = false;
     }
+    // Flush before exiting: process.exit() would skip a `finally` block.
+    if (!flushFiles(host, source, path)) ok = false;
+    if (!ok) process.exit(1);
     if (gfx && args.svgOut) {
         writeFileSync(args.svgOut, eventsToSvg(gfx.events));
         process.stderr.write(`rapira: wrote ${gfx.events.length} graphics events to ${args.svgOut}\n`);
@@ -241,6 +252,8 @@ function runRepl(args: Args): void {
         if (verdict !== "incomplete") runBuffer();
         prompt();
     }
+
+    if (!flushFiles(host, "", "<repl>")) process.exitCode = 1;
 
     if (gfx && args.svgOut) {
         writeFileSync(args.svgOut, eventsToSvg(gfx.events));

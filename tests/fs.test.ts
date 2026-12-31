@@ -210,3 +210,31 @@ describe('Output formatters', () => {
       .toBe('  1   2   3.14\n');
   });
 });
+
+describe('File cursor', () => {
+  test('ВВОД ДАННЫХ skips blank lines instead of treating them as EOF', () => {
+    const r = runWithFs(
+      'ОТКРЫТЬ "in.txt" КАК Ф; ВВОД ИЗ ФАЙЛА Ф ДАННЫХ : А, Б, В; ? А, " ", Б, " ", В;',
+      { 'in.txt': '1\n\n2\n\n' },
+    );
+    expect(r.out).toBe('1 2 .пусто\n');
+  });
+
+  test('writes after ПОЗИЦИЯ overwrite at the cursor and advance it', () => {
+    const r = runWithFs(`
+      ОТКРЫТЬ "f.txt" КАК Ф;
+      ПОЗИЦИЯ Ф = 3;
+      ВЫВОД В ФАЙЛ Ф БПС : "XY";
+      ? ПОЗИЦИЯ_В("Ф");
+      ВЫВОД В ФАЙЛ Ф БПС : "Z123";
+      ЗАКРЫТЬ Ф;
+    `, { 'f.txt': 'abcdef' });
+    expect(r.out).toBe('5\n');
+    expect(r.fs.snapshot().get('f.txt')).toBe('abXYZ123');
+  });
+
+  test('writes without ПОЗИЦИЯ append to an existing file', () => {
+    const r = runWithFs('ОТКРЫТЬ "f.txt" КАК Ф; ВЫВОД В ФАЙЛ Ф БПС : "!"; ЗАКРЫТЬ Ф;', { 'f.txt': 'abc' });
+    expect(r.fs.snapshot().get('f.txt')).toBe('abc!');
+  });
+});

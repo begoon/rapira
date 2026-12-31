@@ -1,7 +1,8 @@
 import type { ProcDef, FuncDef } from './ast.ts';
+import { RuntimeError, type Pos } from './errors.ts';
 
 export type RValue =
-  | { kind: 'int';     value: number }
+  | { kind: 'int';     value: bigint }                   // arbitrary precision (§2.2)
   | { kind: 'real';    value: number }
   | { kind: 'logical'; value: boolean }
   | { kind: 'text';    value: string }
@@ -19,7 +20,13 @@ export const EMPTY: RValue = { kind: 'empty' };
 export const YES:   RValue = { kind: 'logical', value: true };
 export const NO:    RValue = { kind: 'logical', value: false };
 
-export const rInt  = (n: number): RValue => ({ kind: 'int',  value: n | 0 });
+/** Build an integer. A `number` argument must already be integral. */
+export const rInt  = (n: number | bigint): RValue => {
+  if (typeof n === 'number' && !Number.isInteger(n)) {
+    throw new RuntimeError(`Значение не представимо целым числом: ${n}`);
+  }
+  return { kind: 'int', value: BigInt(n) };
+};
 export const rReal = (n: number): RValue => ({ kind: 'real', value: n });
 export const rText = (s: string): RValue => ({ kind: 'text', value: s });
 export const rLog  = (b: boolean): RValue => (b ? YES : NO);
@@ -47,7 +54,7 @@ export function equals(a: RValue, b: RValue): boolean {
   if (a === b) return true;
   // numeric coercion between int and real
   if ((a.kind === 'int' || a.kind === 'real') && (b.kind === 'int' || b.kind === 'real')) {
-    return a.value === b.value;
+    return a.value == b.value; // loose: exact across bigint / number
   }
   if (a.kind !== b.kind) return false;
   switch (a.kind) {
@@ -153,7 +160,9 @@ function formatReal(n: number): string {
 export function displayFormatted(v: RValue, width: number | null, precision: number | null): string {
   let s: string;
   if (precision !== null && (v.kind === 'int' || v.kind === 'real')) {
-    s = v.value.toFixed(precision);
+    s = v.kind === 'real' ? v.value.toFixed(precision)
+      : precision > 0 ? `${v.value}.${'0'.repeat(precision)}`
+      : String(v.value);
   } else {
     s = display(v);
   }
@@ -167,14 +176,52 @@ function dedupe(xs: RValue[]): RValue[] {
   return out;
 }
 
-/** Arithmetic dispatch helpers (called from interpreter). */
+/** Integer powers beyond this many bits are refused rather than left to exhaust memory. */
+const MAX_POWER_BITS = 10_000_000;
 
-export function numericResult(a: RValue, b: RValue, fn: (x: number, y: number) => number, intOk: boolean): RValue {
-  if ((a.kind !== 'int' && a.kind !== 'real') || (b.kind !== 'int' && b.kind !== 'real')) {
-    throw new Error(`Числовая операция требует чисел (got ${typeName(a)} и ${typeName(b)})`);
+function intPower(base: bigint, exp: bigint, pos: Pos): RValue {
+  if (exp === 0n || base === 1n) return rInt(1);
+  if (base === -1n) return rInt(exp % 2n === 0n ? 1 : -1);
+  if (exp < 0n) {
+    if (base === 0n) throw new RuntimeError('Деление на 0', pos);
+    return rReal(Number(base) ** Number(exp));
   }
-  const r = fn(a.value, b.value);
-  return intOk && a.kind === 'int' && b.kind === 'int' && Number.isInteger(r) ? rInt(r) : rReal(r);
+  if (base === 0n) return rInt(0);
+  const magnitude = base < 0n ? -base : base;
+  if ((magnitude.toString(2).length - 1) * Number(exp) > MAX_POWER_BITS) {
+    throw new RuntimeError('Слишком большой результат возведения в степень', pos);
+  }
+  return rInt(base ** exp);
+}
+
+/**
+ * Numeric `+ - * / **`. Integers stay exact. `/` on two integers yields an
+ * integer when it divides evenly: the spec's own СТЕПЕНЬ example (Appendix 4)
+ * tests evenness with `N/2 ВИДА 0`.
+ */
+export function arithmetic(op: 'add' | 'sub' | 'mul' | 'div' | 'pow', a: RValue, b: RValue, pos: Pos): RValue {
+  if ((a.kind !== 'int' && a.kind !== 'real') || (b.kind !== 'int' && b.kind !== 'real')) {
+    throw new RuntimeError(`Числовая операция требует чисел (got ${typeName(a)} и ${typeName(b)})`, pos);
+  }
+  if (op === 'div' && b.value == 0) throw new RuntimeError('Деление на 0', pos);
+  if (a.kind === 'int' && b.kind === 'int') {
+    switch (op) {
+      case 'add': return rInt(a.value + b.value);
+      case 'sub': return rInt(a.value - b.value);
+      case 'mul': return rInt(a.value * b.value);
+      case 'pow': return intPower(a.value, b.value, pos);
+      case 'div':
+        if (a.value % b.value === 0n) return rInt(a.value / b.value);
+    }
+  }
+  const x = Number(a.value), y = Number(b.value);
+  switch (op) {
+    case 'add': return rReal(x + y);
+    case 'sub': return rReal(x - y);
+    case 'mul': return rReal(x * y);
+    case 'div': return rReal(x / y);
+    case 'pow': return rReal(x ** y);
+  }
 }
 
 /** 1-based indexing into tuple/text. */
@@ -182,7 +229,7 @@ export function indexValue(obj: RValue, indices: RValue[], pos = ''): RValue {
   let cur = obj;
   for (const idx of indices) {
     if (idx.kind !== 'int') throw new Error(`Индекс должен быть целым${pos}`);
-    const i = idx.value;
+    const i = Number(idx.value);
     if (cur.kind === 'tuple') {
       if (i < 1 || i > cur.items.length) throw new Error(`Индекс ${i} вне диапазона 1..${cur.items.length}${pos}`);
       cur = cur.items[i - 1]!;
@@ -218,7 +265,7 @@ export function withIndexAssigned(obj: RValue, indices: RValue[], value: RValue)
   if (indices.length !== 1) throw new Error('Поддерживается только одномерное индексное присваивание');
   const idx = indices[0]!;
   if (idx.kind !== 'int') throw new Error('Индекс должен быть целым');
-  const i = idx.value;
+  const i = Number(idx.value);
   if (obj.kind === 'tuple') {
     if (i < 1 || i > obj.items.length) throw new Error(`Индекс ${i} вне диапазона`);
     const next = obj.items.slice();

@@ -1,6 +1,6 @@
 import { describe, test, expect } from 'bun:test';
 import { spawnSync } from 'node:child_process';
-import { readFileSync, existsSync, unlinkSync } from 'node:fs';
+import { readFileSync, existsSync, unlinkSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -51,5 +51,31 @@ describe('CLI', () => {
     expect(r.code).toBe(0);
     expect(r.stdout).toContain('Usage:');
     expect(r.stdout).toContain('--svg');
+  });
+
+  test('saves open files when the program fails', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'rapira-test-'));
+    try {
+      const out = join(dir, 'out.txt');
+      const program = join(dir, 'fail.rap');
+      writeFileSync(program, `ОТКРЫТЬ "${out}" КАК Ф; ВЫВОД В ФАЙЛ Ф : "важно"; ? 1 + "а";`);
+      const r = runCli([program]);
+      expect(r.code).toBe(1);
+      expect(readFileSync(out, 'utf8')).toBe('важно\n');
+    } finally {
+      rmSync(dir, { recursive: true });
+    }
+  });
+
+  test('ВВОД at end of stdin does not hang', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'rapira-test-'));
+    try {
+      const program = join(dir, 'input.rap');
+      writeFileSync(program, 'ВВОД: А, Б; ? А, " ", Б;');
+      const r = spawnSync('bun', ['run', CLI, program], { encoding: 'utf8', input: '5\n', timeout: 4000 });
+      expect(r.stdout).toBe('5 .пусто\n');
+    } finally {
+      rmSync(dir, { recursive: true });
+    }
   });
 });

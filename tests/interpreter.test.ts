@@ -304,3 +304,88 @@ describe('interpreter (Agat)', () => {
     );
   });
 });
+
+describe('integers', () => {
+  test('are exact at any size', () => {
+    expect(run('? 100000 * 100000;').out).toBe('10000000000\n');
+    expect(run('? 2 ** 100;').out).toBe('1267650600228229401496703205376\n');
+    expect(run('? 2939837291020292901 + 1;').out).toBe('2939837291020292902\n');
+    expect(run('ВВОД: А; ? А - 1;', ['2939837291020292901']).out).toBe('2939837291020292900\n');
+    expect(run('? 2939837291020292901 = 2939837291020292902;').out).toBe('нет\n');
+  });
+
+  test('format with width and precision', () => {
+    expect(run('? 12345678901234567890:22:1;').out).toBe('12345678901234567890.0\n');
+    expect(run('? 7:4;').out).toBe('   7\n');
+  });
+
+  test('/ gives an integer when it divides evenly, otherwise a real', () => {
+    expect(run('? 6 / 2; ? 5 / 2; ? 6.0 / 2;').out).toBe('3\n2.5\n3.0\n');
+    expect(run('? 4/2 ВИДА 0; ? 5/2 ВИДА 0;').out).toBe('да\nнет\n');
+  });
+
+  test('// truncates towards zero', () => {
+    expect(run('? (-7) // 2;').out).toBe('-3\n');
+  });
+
+  test('powers with zero, negative and unit operands', () => {
+    expect(run('? 2 ** -1; ? 5 ** 0; ? (-1) ** 3; ? 0 ** 5;').out).toBe('0.5\n1\n-1\n0\n');
+  });
+
+  test('division by zero and oversized powers are errors', () => {
+    expect(() => run('? 1 / 0;')).toThrow('Деление на 0');
+    expect(() => run('? 1.5 / 0.0;')).toThrow('Деление на 0');
+    expect(() => run('? 1 // 0;')).toThrow('Деление на 0');
+    expect(() => run('? 0 ** -1;')).toThrow('Деление на 0');
+    expect(() => run('? 10 ** 1000000000;')).toThrow('Слишком большой');
+  });
+});
+
+describe('ВЫХОД', () => {
+  test('leaves only the enclosing procedure, from inside a loop', () => {
+    const r = run(`
+      ПРОЦ П;
+        ДЛЯ А ОТ 1 ДО 5 :: ? А; ЕСЛИ А = 2 ТО ВЫХОД ВСЕ ВСЕ;
+        ? "не печатается"
+      КНЦ;
+      П(); ? "дальше";
+    `);
+    expect(r.out).toBe('1\n2\nдальше\n');
+  });
+
+  test('still writes back output parameters', () => {
+    expect(run('ПРОЦ П(А=>, <=>Б); 1 -> А; Б + 1 -> Б; ВЫХОД; 9 -> А КНЦ; 5 -> У; П(Х, У); ? Х, У;').out).toBe('16\n');
+  });
+
+  test('in a function goes straight to РЕЗ', () => {
+    expect(run('ФУНК Ф(А); А + 1 -> А; ВЫХОД; 0 -> А РЕЗ: А КНЦ; ? Ф(1);').out).toBe('2\n');
+  });
+
+  test('at top level ends the program', () => {
+    expect(run('? 1; ВЫХОД; ? 2;').out).toBe('1\n');
+  });
+});
+
+describe('operators inside brackets', () => {
+  test('> is a comparison in parentheses, calls, indices and sets within a tuple', () => {
+    expect(run('? <1, (3 > 2)>;').out).toBe('<1, да>\n');
+    expect(run('ФУНК Ф(А); РЕЗ: А КНЦ; ? <Ф(1 > 2), 3>;').out).toBe('<нет, 3>\n');
+    expect(run('? <<* 2 > 1 *>, <¤ А: 2 > 1 ¤>>;').out).toBe('<<*да*>, <¤ А: да ¤>>\n');
+    expect(run('? (<1, <2>>);').out).toBe('<1, <2>>\n');
+  });
+
+  test('ИЗ is membership in parentheses within a ВЫБОР discriminant', () => {
+    expect(run('ВЫБОР (1 ИЗ <1, 2>) ИЗ 1 = 1 : ? "есть" ИНАЧЕ ? "нет" ВСЕ;').out).toBe('есть\n');
+  });
+});
+
+describe('end of input', () => {
+  test('ВВОД yields .пусто, ВВОД ТЕКСТОВ the empty text', () => {
+    expect(run('ВВОД: А, Б; ? А, " ", Б;', ['1']).out).toBe('1 .пусто\n');
+    expect(run('ВВОД ТЕКСТОВ: А; ? #А;').out).toBe('0\n');
+  });
+
+  test('blank lines before the data are skipped', () => {
+    expect(run('ВВОД: А; ? А;', ['', '  ', '7']).out).toBe('7\n');
+  });
+});

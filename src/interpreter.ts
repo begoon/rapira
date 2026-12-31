@@ -8,7 +8,7 @@ import {
   rInt, rReal, rText, rLog, rTuple, rSet,
   type RValue, type NativeFn,
   equals, compareNumeric, isMember, len, isTruthy,
-  display, displayFormatted, typeName, numericResult,
+  display, displayFormatted, typeName, arithmetic,
   indexValue, sliceValue, withIndexAssigned, withSliceAssigned, withFieldAssigned,
 } from './values.ts';
 import { RuntimeError, type Pos } from './errors.ts';
@@ -23,8 +23,8 @@ export interface Host {
   write(s: string): void;
   /** Write the platform line separator. */
   writeln(): void;
-  /** Read one line of input (without the trailing newline). */
-  readLine(): string;
+  /** Read one line of input (without the trailing newline); null at end of input. */
+  readLine(): string | null;
   /** Graphics sink; defaults to a no-op for hosts without graphics. */
   gfx?: GraphicsSink;
   /** File system; omit to disable file I/O (web playground). */
@@ -42,14 +42,14 @@ export class BufferedHost implements Host {
   pauses: number[] = [];
   write(s: string): void { this.out += s; }
   writeln(): void { this.out += '\n'; }
-  readLine(): string { return this.inputLines.shift() ?? ''; }
+  readLine(): string | null { return this.inputLines.shift() ?? null; }
   pause(ms: number): void { this.pauses.push(ms); }
 }
 
 // ---- Control-flow signals (thrown / caught) ----
 
 class LoopExitSignal {}
-class ExitSignal {}                                          // ВЫХОД at top level
+class ExitSignal {}                                          // ВЫХОД: leave the routine / program
 
 const LOOP_EXIT = new LoopExitSignal();
 const EXIT      = new ExitSignal();
@@ -71,13 +71,13 @@ function defineNativeFns(env: Env): void {
       if (x.kind !== 'int' && x.kind !== 'real') {
         throw new RuntimeError(`${name} ожидает число (got ${typeName(x)})`);
       }
-      return rReal(op(x.value));
+      return rReal(op(Number(x.value)));
     });
 
   // §Appendix 3, plus a few common-sense aliases.
   const absImpl: NativeFn = ([a]) => {
     const x = a!;
-    if (x.kind === 'int')  return rInt(Math.abs(x.value));
+    if (x.kind === 'int')  return rInt(x.value < 0n ? -x.value : x.value);
     if (x.kind === 'real') return rReal(Math.abs(x.value));
     throw new RuntimeError(`АБС ожидает число (got ${typeName(x)})`);
   };
@@ -109,7 +109,7 @@ function defineNativeFns(env: Env): void {
   define('АЛФ', 1, ([a]) => {
     const x = a!;
     if (x.kind !== 'int') throw new RuntimeError('АЛФ ожидает целое');
-    return rText(String.fromCodePoint(x.value));
+    return rText(String.fromCodePoint(Number(x.value)));
   });
 
   define('ФТЕКСТ', 2, ([a, b]) => {
@@ -117,12 +117,12 @@ function defineNativeFns(env: Env): void {
     if (n.kind !== 'int' || ch.kind !== 'text' || ch.value.length !== 1) {
       throw new RuntimeError('ФТЕКСТ(длина, литера)');
     }
-    return rText(ch.value.repeat(Math.max(0, n.value)));
+    return rText(ch.value.repeat(Math.max(0, Number(n.value))));
   });
   define('ФКОРТ', 2, ([a, b]) => {
     const n = a!, el = b!;
     if (n.kind !== 'int') throw new RuntimeError('ФКОРТ(длина, элемент)');
-    return rTuple(Array.from({ length: Math.max(0, n.value) }, () => el));
+    return rTuple(Array.from({ length: Math.max(0, Number(n.value)) }, () => el));
   });
 
   define('ВИД', 1, ([a]) => rText(typeName(a!)));
@@ -174,7 +174,7 @@ export class Interpreter {
     define('ЧТФ', 2, ([h, n]) => {
       const fs = requireFsOrThrow('ЧТФ');
       if (!n || n.kind !== 'int') throw new RuntimeError('ЧТФ: второй аргумент должен быть целым');
-      return rText(fs.readChars(handleArg(h, 'ЧТФ'), n.value));
+      return rText(fs.readChars(handleArg(h, 'ЧТФ'), Number(n.value)));
     });
 
     // ПАУЗА(N) — sleep N/10 seconds (spec §Appendix 3)
@@ -182,7 +182,7 @@ export class Interpreter {
       if (!n || (n.kind !== 'int' && n.kind !== 'real')) {
         throw new RuntimeError('ПАУЗА ожидает число');
       }
-      if (host.pause) host.pause(Math.max(0, Math.round(n.value * 100)));
+      if (host.pause) host.pause(Math.max(0, Math.round(Number(n.value) * 100)));
       return EMPTY;
     });
 
@@ -198,7 +198,7 @@ export class Interpreter {
         if (!v || (v.kind !== 'int' && v.kind !== 'real')) {
           throw new RuntimeError('ЗВУК ожидает числовые аргументы');
         }
-        return v.value;
+        return Number(v.value);
       };
       host.gfx?.emit({
         type: 'tone',
@@ -320,7 +320,7 @@ export class Interpreter {
         if (v.kind !== 'int') {
           throw new RuntimeError(`ПОЗИЦИЯ ожидает целое (got ${typeName(v)})`, s.pos);
         }
-        try { fs.seek(s.handle, v.value); }
+        try { fs.seek(s.handle, Number(v.value)); }
         catch (e) { throw new RuntimeError(`ПОЗИЦИЯ: ${(e as Error).message}`, s.pos); }
         return;
       }
@@ -363,10 +363,10 @@ export class Interpreter {
           throw new RuntimeError('ДЛЯ … ОТ … ДО … [ШАГ …] ожидает целые', header.pos);
         }
         const stepN = step.value;
-        if (stepN === 0) throw new RuntimeError('ШАГ не может быть 0', header.pos);
+        if (stepN === 0n) throw new RuntimeError('ШАГ не может быть 0', header.pos);
         for (
           let i = from.value;
-          stepN > 0 ? i <= to.value : i >= to.value;
+          stepN > 0n ? i <= to.value : i >= to.value;
           i += stepN
         ) {
           env.set(header.varName, rInt(i));
@@ -416,33 +416,34 @@ export class Interpreter {
   private evalInput(s: Stmt & { kind: 'Input' }, env: Env): void {
     // Source-of-bytes: console or open file. The web playground has neither
     // stdin nor an fs, so all branches do The Right Thing when missing.
-    const readLine = s.direction.kind === 'file'
-      ? ((): string => this.requireFs(s.pos).readLine(s.direction.kind === 'file' ? s.direction.handle : ''))
-      : ((): string => {
-          if (this.inputPrompt && s.direction.kind === 'console') this.host.write(this.inputPrompt);
-          return this.host.readLine();
-        });
+    // Null means end of input, which is distinct from a blank line.
+    const readLine = (): string | null => {
+      if (s.direction.kind === 'file') {
+        const fs = this.requireFs(s.pos);
+        return fs.atEof(s.direction.handle) ? null : fs.readLine(s.direction.handle);
+      }
+      if (this.inputPrompt && s.direction.kind === 'console') this.host.write(this.inputPrompt);
+      return this.host.readLine();
+    };
 
     if (s.mode === 'texts') {
-      for (const t of s.targets) this.evalAssign(t, rText(readLine()), env, s.pos);
+      for (const t of s.targets) this.evalAssign(t, rText(readLine() ?? ''), env, s.pos);
       return;
     }
     let tokens: string[] = [];
-    const nextToken = (): string => {
+    const nextToken = (): string | null => {
       while (tokens.length === 0) {
         const line = readLine();
-        if (line === '' && s.direction.kind === 'file') return ''; // EOF
+        if (line === null) return null;
         tokens = line.split(/\s+/).filter(Boolean);
-        if (tokens.length === 0 && s.direction.kind === 'console') continue;
-        if (tokens.length === 0) return '';
       }
       return tokens.shift()!;
     };
     for (const t of s.targets) {
       const tok = nextToken();
       let v: RValue;
-      if (tok === '')                           v = EMPTY;
-      else if (/^-?\d+$/.test(tok))             v = rInt(parseInt(tok, 10));
+      if (tok === null)                         v = EMPTY;
+      else if (/^-?\d+$/.test(tok))             v = rInt(BigInt(tok));
       else if (/^-?\d+(\.\d+)?([eEЕе][+-]?\d+)?$/.test(tok)) {
         v = rReal(parseFloat(tok.replace(/[Ее]/g, 'e')));
       } else                                    v = rText(tok);
@@ -451,7 +452,7 @@ export class Interpreter {
   }
 
   private toIntOrNull(v: RValue): number | null {
-    if (v.kind === 'int')  return v.value;
+    if (v.kind === 'int')  return Number(v.value);
     if (v.kind === 'real') return Math.trunc(v.value);
     return null;
   }
@@ -600,21 +601,21 @@ export class Interpreter {
       case 'add': return this.addOp(l, r, pos);
       case 'sub': return this.subOp(l, r, pos);
       case 'mul': return this.mulOp(l, r, pos);
-      case 'div': return numericResult(l, r, (a, b) => a / b, false);
+      case 'div': return arithmetic('div', l, r, pos);
       case 'intdiv': {
         if (l.kind !== 'int' || r.kind !== 'int') {
           throw new RuntimeError('// ожидает целые', pos);
         }
-        if (r.value === 0) throw new RuntimeError('Деление на 0', pos);
-        return rInt(Math.trunc(l.value / r.value));
+        if (r.value === 0n) throw new RuntimeError('Деление на 0', pos);
+        return rInt(l.value / r.value);
       }
-      case 'pow': return numericResult(l, r, Math.pow, true);
+      case 'pow': return arithmetic('pow', l, r, pos);
     }
   }
 
   private addOp(l: RValue, r: RValue, pos: Pos): RValue {
     if ((l.kind === 'int' || l.kind === 'real') && (r.kind === 'int' || r.kind === 'real')) {
-      return numericResult(l, r, (a, b) => a + b, true);
+      return arithmetic('add', l, r, pos);
     }
     if (l.kind === 'text' && r.kind === 'text') return rText(l.value + r.value);
     if (l.kind === 'tuple' && r.kind === 'tuple') return rTuple([...l.items, ...r.items]);
@@ -624,7 +625,7 @@ export class Interpreter {
 
   private subOp(l: RValue, r: RValue, pos: Pos): RValue {
     if ((l.kind === 'int' || l.kind === 'real') && (r.kind === 'int' || r.kind === 'real')) {
-      return numericResult(l, r, (a, b) => a - b, true);
+      return arithmetic('sub', l, r, pos);
     }
     if (l.kind === 'set' && r.kind === 'set') {
       return rSet(l.items.filter((x) => !r.items.some((y) => equals(x, y))));
@@ -634,7 +635,7 @@ export class Interpreter {
 
   private mulOp(l: RValue, r: RValue, pos: Pos): RValue {
     if ((l.kind === 'int' || l.kind === 'real') && (r.kind === 'int' || r.kind === 'real')) {
-      return numericResult(l, r, (a, b) => a * b, true);
+      return arithmetic('mul', l, r, pos);
     }
     if (l.kind === 'set' && r.kind === 'set') {
       return rSet(l.items.filter((x) => r.items.some((y) => equals(x, y))));
@@ -693,8 +694,17 @@ export class Interpreter {
     const local = new Env(this.global);
     def.params.forEach((p, i) => local.declare(p.name, args[i]!));
     for (const n of def.locals) local.declare(n, EMPTY);
-    for (const s of def.body) this.evalStmt(s, local);
+    this.runRoutineBody(def.body, local);
     return this.evalExpr(def.result, local);
+  }
+
+  /** ВЫХОД leaves the enclosing routine only; РЕЗ and out/inout write-back still happen. */
+  private runRoutineBody(body: Stmt[], local: Env): void {
+    try {
+      for (const s of body) this.evalStmt(s, local);
+    } catch (e) {
+      if (e !== EXIT) throw e;
+    }
   }
 
   private runProc(def: ProcDef, argsE: Expr[], callerEnv: Env, pos: Pos): void {
@@ -720,7 +730,7 @@ export class Interpreter {
     });
     for (const n of def.locals) local.declare(n, EMPTY);
 
-    for (const s of def.body) this.evalStmt(s, local);
+    this.runRoutineBody(def.body, local);
 
     // Write back out / inout parameters to caller-side lvalues.
     for (const { param, argExpr } of inoutBindings) {
@@ -762,6 +772,6 @@ export function runWith(src: string, host: Host): void {
 }
 
 // `LOOP_EXIT` is currently unused publicly; reserved for future ВЫХОД-as-break semantics.
-// Per spec §27 ВЫХОД at top-level aborts; inside loops we keep it as abort too (simpler &
-// matches the debug-context wording). If a `прервать` keyword is later added, route it here.
+// ВЫХОД leaves the enclosing routine, or the program at top level; it is not a loop break
+// (see ПОИСК in Appendix 4, which relies on it skipping the code after the loop). If a `прервать` keyword is later added, route it here.
 export { LOOP_EXIT as LoopExit };

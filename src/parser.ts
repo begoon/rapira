@@ -34,6 +34,26 @@ class Parser {
 
   constructor(private readonly tokens: Token[]) {}
 
+  /** Parse inside an unambiguous bracket pair, where the enclosing tuple's `>`
+   *  and the enclosing ВЫБОР's `ИЗ` cannot occur, so both are operators again. */
+  private bracketed<T>(parseInner: () => T): T {
+    const { tupleDepth, noOfBinop } = this;
+    this.tupleDepth = 0;
+    this.noOfBinop = false;
+    try {
+      return parseInner();
+    } finally {
+      this.tupleDepth = tupleDepth;
+      this.noOfBinop = noOfBinop;
+    }
+  }
+
+  private parseExpressionList(): Expr[] {
+    const items = [this.parseExpression()];
+    while (this.match('COMMA')) items.push(this.parseExpression());
+    return items;
+  }
+
   // ---- token helpers ----
 
   private peek(k = 0): Token { return this.tokens[this.i + k]!; }
@@ -545,15 +565,12 @@ class Parser {
         continue;
       }
       if (this.match('LBRACK')) {
-        expr = this.parseIndexOrSlice(expr);
+        const obj = expr;
+        expr = this.bracketed(() => this.parseIndexOrSlice(obj));
         continue;
       }
       if (this.match('LPAREN')) {
-        const args: Expr[] = [];
-        if (!this.at('RPAREN')) {
-          args.push(this.parseExpression());
-          while (this.match('COMMA')) args.push(this.parseExpression());
-        }
+        const args = this.at('RPAREN') ? [] : this.bracketed(() => this.parseExpressionList());
         this.eat('RPAREN');
         expr = { kind: 'Call', callee: expr, args, pos: expr.pos };
         continue;
@@ -588,12 +605,12 @@ class Parser {
   private parseAtom(): Expr {
     const t = this.peek();
     switch (t.kind) {
-      case 'INT':  this.advance(); return { kind: 'IntLit',  value: t.value as number, pos: t.pos };
+      case 'INT':  this.advance(); return { kind: 'IntLit',  value: t.value as bigint, pos: t.pos };
       case 'REAL': this.advance(); return { kind: 'RealLit', value: t.value as number, pos: t.pos };
       case 'TEXT': this.advance(); return { kind: 'TextLit', value: t.value as string, pos: t.pos };
       case 'LPAREN': {
         this.advance();
-        const e = this.parseExpression();
+        const e = this.bracketed(() => this.parseExpression());
         this.eat('RPAREN');
         return e;
       }
@@ -632,10 +649,9 @@ class Parser {
 
   private parseSetLit(): Expr {
     const start = this.eat('LSET').pos;
-    const items: Expr[] = [];
+    let items: Expr[] = [];
     if (!this.match('RSET')) {
-      items.push(this.parseExpression());
-      while (this.match('COMMA')) items.push(this.parseExpression());
+      items = this.bracketed(() => this.parseExpressionList());
       this.eat('RSET', '"*>" to close set literal');
     }
     return { kind: 'SetLit', items, pos: start };
@@ -655,7 +671,7 @@ class Parser {
   private parseRecordField(): { name: string; value: Expr } {
     const name = normalize(this.expectIdent('record field name'));
     this.eat('COLON');
-    const value = this.parseExpression();
+    const value = this.bracketed(() => this.parseExpression());
     return { name, value };
   }
 

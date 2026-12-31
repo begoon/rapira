@@ -50,7 +50,7 @@ Block comments, can span lines, can contain newlines:
 
 ### Literals
 
-- **Integer**: digit sequence — `0`, `42`, `2939837291020292901`. Negative integers are formed by unary `-`.
+- **Integer**: digit sequence — `0`, `42`, `2939837291020292901`. Negative integers are formed by unary `-`. Integers have arbitrary precision.
 - **Real**: integer-part `.` fraction-part, optionally followed by exponent `Е` (Cyrillic) or `E` (Latin) and a signed integer. Or integer-part directly followed by exponent.
 
   ```rapira
@@ -83,8 +83,8 @@ Block comments, can span lines, can contain newlines:
 | `+`  | numeric sum • text/tuple concatenation • set union      |
 | `-`  | numeric difference • set difference                     |
 | `*`  | numeric product • set intersection                      |
-| `/`  | division                                                |
-| `**` | power                                                   |
+| `/`  | division; two integers give an integer when the result is exact (`6/2` is `3`, `5/2` is `2.5`) |
+| `**` | power (exact for integers; results over ~10 million bits are an error) |
 | `//` | integer division                                        |
 | `=` `/=` `<` `<=` `>` `>=` | comparisons                                |
 | `И` `ИЛИ` | logical                                            |
@@ -171,8 +171,10 @@ expr(arg1, …) ;        (* expr must evaluate to a procedure *)
 ```rapira
 КОНТРОЛЬ cond ;      (* assertion; failure prints "СРАБОТАЛ КОНТРОЛЬ" *)
 СТОП ;                (* debugger break *)
-ВЫХОД ;               (* abort current execution *)
+ВЫХОД ;               (* leave the current routine; at top level, end the program *)
 ```
+
+`ВЫХОД` is not a loop break: it leaves the whole enclosing `ПРОЦ` or `ФУНК`, as the `ПОИСК` example in Appendix 4 requires. Output and in-out parameters are still written back, and a function still evaluates its `РЕЗ:`.
 
 ## Procedures and functions (Section 2.8 / §38–§42)
 
@@ -278,7 +280,7 @@ I/O & system:
 
 | Name             | Meaning                                              |
 | ---------------- | ---------------------------------------------------- |
-| `ПАУЗА(N)`       | sleep N/10 seconds (CLI: `Bun.sleepSync`; web worker: `Atomics.wait`; tests: recorded, no-op) |
+| `ПАУЗА(N)`       | sleep N/10 seconds (CLI and web worker: `Atomics.wait`; tests: recorded, no-op) |
 | `ЗВОН()`         | emits `beep` GfxEvent                                |
 | `ЗВУК(N1, N2)`   | emits `tone` GfxEvent (N1 = duration in 1/10 sec, N2 = freq Hz) |
 | `ПРИГЛ(Л)`       | sets the prompt text printed before each console `ВВОД` |
@@ -366,7 +368,7 @@ Default canvas is 256 × 256 (Агат-7 high-res), origin top-left, y-down — 
 ЗАКРЫТЬ Ф;
 ```
 
-Handle identifiers are normalised to upper-case at parse time (so `Ф` and `ф` refer to the same handle). `ВВОД ИЗ ФАЙЛА … ДАННЫХ : …` tokenises and auto-detects integers / reals / text per token. Reading past EOF yields `.пусто` for `ДАННЫХ` mode and the empty text for `ТЕКСТОВ`.
+Handle identifiers are normalised to upper-case at parse time (so `Ф` and `ф` refer to the same handle). `ВВОД ИЗ ФАЙЛА … ДАННЫХ : …` tokenises and auto-detects integers / reals / text per token. Blank lines are skipped in this mode. Reading past EOF yields `.пусто` for `ДАННЫХ` mode and the empty text for `ТЕКСТОВ`; console input behaves the same way at end of input.
 
 **Random access — `ПОЗИЦИЯ`**. The spec form `ПОЗИЦИЯ имя = выражение` (§36) sets the file's read/write cursor to a 1-based character offset:
 
@@ -378,7 +380,7 @@ Handle identifiers are normalised to upper-case at parse time (so `Ф` and `ф` 
 ЗАКРЫТЬ Ф;
 ```
 
-Position 1 is the first character. Values past EOF clamp to one-past-end (subsequent reads return `''` / `.пусто`). Position 0 or negative is an error.
+Position 1 is the first character. Values past EOF clamp to one-past-end (subsequent reads return `''` / `.пусто`). Position 0 or negative is an error. Until `ПОЗИЦИЯ` is used on a handle, writes append to the file; afterwards they overwrite at the cursor and advance it.
 
 `ПОЗИЦИЯ_В(имя)` (our addition — not in the original spec) returns the current 1-based position; the argument is the handle's name as text, e.g. `ПОЗИЦИЯ_В("Ф")`.
 

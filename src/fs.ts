@@ -7,7 +7,7 @@
  * `КАК` in ОТКРЫТЬ, e.g. `ИФ`). The handle string is what `ВЫВОД В ФАЙЛ
  * ИФ` and `ВВОД ИЗ ФАЙЛА ИФ` use to refer to the open file.
  *
- * Reads are line-oriented; writes append a string to the buffer; the
+ * Reads are line-oriented; writes go to an in-memory buffer; the
  * implementation decides when/whether to flush to durable storage.
  */
 export interface FileSystem {
@@ -16,7 +16,8 @@ export interface FileSystem {
   open(path: string, handle: string): void;
   /** Flush and release a handle. No-op if not open. */
   close(handle: string): void;
-  /** Append text to the open file under `handle`. */
+  /** Write text to the open file under `handle`: at the end, or over the
+   *  existing text at the cursor once `seek` has been called. */
   writeText(handle: string, s: string): void;
   /** Read the next line (without the trailing newline) from `handle`.
    *  Returns the empty string at end-of-file. */
@@ -24,7 +25,7 @@ export interface FileSystem {
   /** Read the next whitespace-delimited token, skipping leading
    *  whitespace and newlines. Returns '' at EOF. */
   readToken(handle: string): string;
-  /** Set the 1-based character position of subsequent reads. Position 1 is
+  /** Set the 1-based character position of reads and writes. Position 1 is
    *  the first character; values > length put the cursor at EOF. */
   seek(handle: string, position: number): void;
   /** Current 1-based character position (1 .. #file + 1). */
@@ -40,40 +41,44 @@ interface FileEntry {
   path: string;
   contents: string;
   readPos: number;
+  /** Set once ПОЗИЦИЯ is used: writes then overwrite at the cursor and
+   *  advance it. Until then they append and leave the cursor alone. */
+  positioned: boolean;
   dirty: boolean;
 }
 
 /**
- * Pure in-memory file system. Survives only for the lifetime of the
- * interpreter run. Used by BufferedHost for tests and the web playground
- * (the web doesn't ship this either — it has *no* fs, see web/worker.ts).
+ * Handle bookkeeping shared by every implementation: a file is loaded whole
+ * on `open`, edited in memory, and saved on `close` if it changed.
  */
-export class InMemoryFileSystem implements FileSystem {
+export abstract class BufferedFileSystem implements FileSystem {
   private handles = new Map<string, FileEntry>();
-  /** Path → contents, persisted across open/close within a single instance. */
-  private store: Map<string, string>;
 
-  constructor(initial: Record<string, string> = {}) {
-    this.store = new Map(Object.entries(initial));
-  }
+  /** Contents of `path`, or '' if it doesn't exist. */
+  protected abstract load(path: string): string;
+  protected abstract save(path: string, contents: string): void;
 
   open(path: string, handle: string): void {
-    const contents = this.store.get(path) ?? '';
-    this.handles.set(handle, { path, contents, readPos: 0, dirty: false });
+    this.handles.set(handle, {
+      path, contents: this.load(path), readPos: 0, positioned: false, dirty: false,
+    });
   }
 
   close(handle: string): void {
     const h = this.handles.get(handle);
     if (!h) return;
-    if (h.dirty) this.store.set(h.path, h.contents);
+    if (h.dirty) this.save(h.path, h.contents);
     this.handles.delete(handle);
   }
 
   writeText(handle: string, s: string): void {
     const h = this.handles.get(handle);
     if (!h) throw new Error(`файл «${handle}» не открыт`);
-    h.contents += s;
     h.dirty = true;
+    if (!h.positioned) { h.contents += s; return; }
+    const end = h.readPos + s.length;
+    h.contents = h.contents.slice(0, h.readPos) + s + h.contents.slice(end);
+    h.readPos = end;
   }
 
   readLine(handle: string): string {
@@ -103,6 +108,7 @@ export class InMemoryFileSystem implements FileSystem {
     if (position < 1) throw new Error(`ПОЗИЦИЯ должна быть ≥ 1 (получено ${position})`);
     // Clamp to one past EOF (an explicit EOF marker is fine).
     h.readPos = Math.min(position - 1, h.contents.length);
+    h.positioned = true;
   }
 
   tell(handle: string): number {
@@ -126,6 +132,28 @@ export class InMemoryFileSystem implements FileSystem {
     h.readPos = end;
     return s;
   }
+
+  /** Flush and release every open handle (call on process exit). */
+  closeAll(): void {
+    for (const handle of this.handles.keys()) this.close(handle);
+  }
+}
+
+/**
+ * Pure in-memory file system, used by BufferedHost for tests. (The web
+ * playground has *no* fs, see web/worker.ts.)
+ */
+export class InMemoryFileSystem extends BufferedFileSystem {
+  /** Path → contents, persisted across open/close within a single instance. */
+  private store: Map<string, string>;
+
+  constructor(initial: Record<string, string> = {}) {
+    super();
+    this.store = new Map(Object.entries(initial));
+  }
+
+  protected load(path: string): string { return this.store.get(path) ?? ''; }
+  protected save(path: string, contents: string): void { this.store.set(path, contents); }
 
   /** Read out the persisted store (test helper). */
   snapshot(): Map<string, string> {

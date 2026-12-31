@@ -10,7 +10,7 @@ export type BinOp =
 export type UnOp = 'neg' | 'not' | 'len';
 
 export type Expr =
-  | { kind: 'IntLit';   value: number; pos: Pos }
+  | { kind: 'IntLit';   value: bigint; pos: Pos }
   | { kind: 'RealLit';  value: number; pos: Pos }
   | { kind: 'TextLit';  value: string; pos: Pos }
   | { kind: 'EmptyLit'; pos: Pos }                                              // .пусто

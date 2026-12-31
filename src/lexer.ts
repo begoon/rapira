@@ -29,7 +29,7 @@ export interface Token {
   kind: TokenKind;
   text: string;       // original source text
   pos: Pos;
-  value?: number | string;  // numeric value or decoded text content
+  value?: number | bigint | string;  // numeric value or decoded text content
 }
 
 /**
@@ -143,7 +143,7 @@ export function tokenize(src: string): Token[] {
       const text = src.slice(i, j);
       // For parsing the value, normalise Cyrillic Е/е → E/e
       const normalised = text.replace(/[Ее]/g, 'e');
-      const value = isReal ? Number.parseFloat(normalised) : Number.parseInt(normalised, 10);
+      const value = isReal ? Number.parseFloat(normalised) : BigInt(text);
       advance(j - i);
       out.push({ kind: isReal ? 'REAL' : 'INT', text, pos: start, value });
       continue;

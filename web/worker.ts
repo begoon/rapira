@@ -23,7 +23,8 @@ class WorkerHost implements Host {
   // No `fs` — file ops throw cleanly via interpreter's requireFs check.
   write(s: string): void { this.out += s; }
   writeln(): void { this.out += '\n'; }
-  readLine(): string { return ''; }
+  /** The playground has no input yet, so ВВОД always sees end of input. */
+  readLine(): string | null { return null; }
   /** Synchronous blocking sleep, valid in a Web Worker via Atomics.wait. */
   pause(ms: number): void {
     if (ms <= 0) return;
