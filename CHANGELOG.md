@@ -4,6 +4,8 @@ What changed for people who use Rapira, on the command line (`npx rapira`) and a
 
 ## Unreleased
 
+## 0.9.0 — 2026-12-31
+
 ### Added
 
 - `ТКС` writes text on a drawing in any size, slant and direction, as in the 1985 programmer's manual.
