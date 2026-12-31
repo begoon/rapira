@@ -118,26 +118,28 @@ export function isTruthy(v: RValue, pos: Pos): boolean {
   throw new RuntimeError(msg.conditionNotLogical(v), pos);
 }
 
-/** Spec §28 textual representation used by ВЫВОД. */
+/** How ВЫВОД shows a value (§28; manual, 5.3.10). A text has quotes only inside a tuple,
+ *  set or record, which are shown as they are written in a program. */
 export function display(v: RValue): string {
   switch (v.kind) {
     case 'int':     return String(v.value);
     case 'real':    return formatReal(v.value);
     case 'logical': return v.value ? 'да' : 'нет';
-    case 'text':    return v.value;          // ВЫВОД prints text without quotes
-    case 'tuple':   return '<' + v.items.map(display).join(', ') + '>';
-    case 'set':     return '<*' + v.items.map(display).join(', ') + '*>';
-    case 'record': {
-      const parts: string[] = [];
-      for (const [k, val] of v.fields) parts.push(`${k}: ${display(val)}`);
-      return '<¤ ' + parts.join(', ') + ' ¤>';
-    }
+    case 'text':    return v.value;
+    case 'tuple':   return `<${v.items.map(displayInside).join(', ')}>`;
+    case 'set':     return `<*${v.items.map(displayInside).join(', ')}*>`;
+    case 'record':  return `<¤ ${[...v.fields].map(([name, x]) => `${name}: ${displayInside(x)}`).join(', ')} ¤>`;
     case 'empty':   return '.пусто';
     case 'file':    return `<файл ${v.handle.name}>`;
     case 'proc':    return `<процедура ${v.def.name}>`;
     case 'func':    return `<функция ${v.def.name}>`;
     case 'native':  return `<встр.функция ${v.name}>`;
   }
+}
+
+/** `display` with quotes round a text, so that "1" and 1 differ. */
+export function displayInside(v: RValue): string {
+  return v.kind === 'text' ? `"${v.value.replaceAll('"', '""')}"` : display(v);
 }
 
 function formatReal(n: number): string {
@@ -162,9 +164,15 @@ function exponential(n: number): string {
 }
 
 /** An item of ВЫВОД, with its `:width:precision` if any (manual, 5.3.10). A number has a space
- *  before it, which keeps it apart from its neighbour, unless it fits the width given. */
+ *  before it, which keeps it apart from its neighbour, unless it fits the width given.
+ *  Numbers are moved to the right of their column, other values to the left, and a text
+ *  that is too long is cut. */
 export function displayItem(v: RValue, width: number | null, precision: number | null): string {
-  if (v.kind !== 'int' && v.kind !== 'real') return display(v).padStart(width ?? 0, ' ');
+  if (v.kind !== 'int' && v.kind !== 'real') {
+    const text = display(v);
+    if (width === null || width <= 0) return text;
+    return v.kind === 'text' ? text.slice(0, width).padEnd(width, ' ') : text.padEnd(width, ' ');
+  }
   let s = display(v);
   if (precision !== null) {
     if (v.kind === 'int') s = precision > 0 ? `${v.value}.${'0'.repeat(precision)}` : s;

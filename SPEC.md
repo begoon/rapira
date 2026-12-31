@@ -164,7 +164,9 @@ A slice `[a:b]` needs `1 ≤ a ≤ b ≤ length`. A value assigned to it must ha
 ВЫВОД : Х:10:3 , А , Б:5 ;   (* per-item width and precision *)
 ```
 
-A number has a space before it, so `? 2**10, 7;` prints ` 1024 7`. With a width it has none if it fits: `12345:5` is `12345`. Inside tuples, sets and records there are no extra spaces. This also applies to output to a file.
+A number has a space before it, so `? 2**10, 7;` prints ` 1024 7`. With a width it has none if it fits: `12345:5` is `12345`. A text is printed without quotes. Tuples, sets and records are printed as they are written in a program: texts inside have quotes, numbers no extra spaces: `<"а", 1>`. This also applies to output to a file.
+
+With a width, numbers go to the right of their column and texts to the left; a longer text is cut, `"ШКОЛЬНИК":4` is `ШКОЛ`, a longer number is not. Other values are aligned like texts, but never cut (in the manual a width has no effect on them).
 
 `БПС` ("без перевода строки") suppresses the trailing newline. An empty list, `?;` or `ВЫВОД:;`, prints an empty line; the `;` is required, because `? ВСЕ` would print the name `ВСЕ`.
 

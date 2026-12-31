@@ -6,7 +6,7 @@
 
 import type { Pos } from './errors.ts';
 import { normalize } from './keywords.ts';
-import { display, type RValue } from './values.ts';
+import { displayInside, type RValue } from './values.ts';
 
 export type DebugAction =
   | 'run'    // ПУСК: carry on to the next СТОП
@@ -46,16 +46,6 @@ export function describeCalls(calls: string[], more = (n: number): string => `е
 
 /** A value as it would be written in a program, so that "1" and 1 differ. */
 export function literal(v: RValue, maxLength = 200): string {
-  const full = write(v);
+  const full = displayInside(v);
   return full.length > maxLength ? `${full.slice(0, maxLength)}…` : full;
-}
-
-function write(v: RValue): string {
-  switch (v.kind) {
-    case 'text':   return `"${v.value.replaceAll('"', '""')}"`;
-    case 'tuple':  return `<${v.items.map(write).join(', ')}>`;
-    case 'set':    return `<*${v.items.map(write).join(', ')}*>`;
-    case 'record': return `<¤ ${[...v.fields].map(([k, x]) => `${k}: ${write(x)}`).join(', ')} ¤>`;
-    default:       return display(v);
-  }
 }

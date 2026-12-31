@@ -389,7 +389,7 @@ describe('several indices in one pair of brackets', () => {
   });
 
   test('assign through text, slices and fields', () => {
-    expect(run('<"кот", "пёс"> -> Т; "и" -> Т[1, 2]; ? Т;').out).toBe('<кит, пёс>\n');
+    expect(run('<"кот", "пёс"> -> Т; "и" -> Т[1, 2]; ? Т;').out).toBe('<"кит", "пёс">\n');
     expect(run('<<1, 2, 3>, <4>> -> Т; <7, 8> -> Т[1, 2:3]; ? Т;').out).toBe('<<1, 7, 8>, <4>>\n');
     expect(run('<<¤ А: <1, 2> ¤>> -> Т; 5 -> Т[1].А[2]; ? Т[1].А;').out).toBe('<1, 5>\n');
   });

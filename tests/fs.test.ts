@@ -194,8 +194,8 @@ describe('Output formatters', () => {
     expect(run('? 42 : 5;')).toBe('   42\n');
   });
 
-  test('width on text right-aligns', () => {
-    expect(run('? "хи" : 5;')).toBe('   хи\n');
+  test('width on text aligns it to the left', () => {
+    expect(run('? "хи" : 5;')).toBe('хи   \n');
   });
 
   test('precision 0 on real rounds to integer-shaped string', () => {
