@@ -4,6 +4,8 @@ What changed for people who use Rapira, on the command line (`npx rapira`) and a
 
 ## Unreleased
 
+## 0.14.0 — 2026-12-31
+
 ### Added
 
 - `ВКЛ ВЫВОД В ФАЙЛ Ф;` sends everything the program prints to a file as well as to the screen, and `ВЫКЛ ВЫВОД НА ЭКРАН;` leaves only the file. `ВКЛ ОТЛАДКУ` does the same for the messages of `СЛЕД` and `ПРОКРУТКУ`. Files work on the command line, not in the playground.
