@@ -1,0 +1,84 @@
+# Changelog
+
+What changed for people who use Rapira, on the command line (`npx rapira`) and at <https://rapira-lang.org>. The site is updated as soon as a change is ready, the npm package with each release.
+
+## Unreleased
+
+### Added
+
+- The playground plays `ЗВОН` and `ЗВУК` when a program is started with Run or Step, and the program waits while a sound lasts.
+- A melody among the examples.
+- This changelog.
+
+### Fixed
+
+- A program that only makes sounds no longer opens an empty drawing area.
+
+## 0.5.0 — 2026-12-31
+
+### Added
+
+- A warning before a run about names that nothing in the program gives a value to, with a suggestion: `имя «СУМА» нигде не получает значения; возможно, это «СУММА»`. It also points out Latin letters typed in place of Russian ones.
+- A playground layout for phones.
+
+### Changed
+
+- An operation on a name without a value says which name it is.
+- Appending to a long tuple and changing its elements no longer copies it each time. A program doing this with 100,000 elements went from 19 s to 0.14 s.
+- Simple loops are about 15% slower, and recursion under Bun is limited to about 4,000 levels instead of 5,000.
+
+### Fixed
+
+- What a program has written to its files is saved when it is stopped with Ctrl-C, when the terminal is closed, or when the reader of its output goes away.
+
+## 0.4.0 — 2026-12-31
+
+### Added
+
+- `СТЕРЕТЬ` deletes a file. A missing file, a directory and a file that is still open are errors.
+- The site moved to <https://rapira-lang.org>. It has guides, a command-line page and a reference in Russian and English, and an English version of the playground.
+- Error messages in English in the English playground.
+
+## 0.3.0 — 2026-12-31
+
+### Added
+
+- A step debugger. `СТОП` pauses the program, `ШАГ` runs one line, `ПУСК` continues and `ВЫХОД` ends it; at a pause, names can be read and changed. On the command line, `--debug` pauses before the first line.
+- The playground marks the place of an error in the editor.
+- Links that share a program together with its input.
+
+### Changed
+
+- `СТОП` pauses when input comes from a terminal. It used to print `СТОП` and go on, as it still does with piped input.
+
+## 0.2.0 — 2026-12-31
+
+### Added
+
+- The rest of the 1985 index and file syntax: `Т[И, К]`, `ОТКРЫТЬ ИФ`, `ВВОД ИЗ ИФ`, `ЗАКРЫТЬ` without a name.
+- An input box and Run and Stop buttons in the playground, which now shows output while the program runs.
+
+## 0.1.3 — 2026-12-31
+
+### Changed
+
+- Errors are in Russian and give the line and column, with the source line and a pointer to the place.
+
+### Fixed
+
+- Integers are exact at any size, and dividing integers evenly gives an integer.
+- `ВЫХОД` leaves only the procedure it is in. It used to end the whole program.
+- `ВВОД` no longer hangs at the end of input.
+- Files left open are saved when the program ends with an error.
+- Recursion about 37,000 levels deep works under Node; it used to fail after some 400.
+
+## 0.1.2 — 2026-05-24
+
+### Changed
+
+- The interactive mode runs each statement on Enter, and Ctrl-D quits.
+- The examples no longer write to `/tmp`.
+
+## 0.1.1 — 2026-05-24
+
+First release on npm: an interpreter for the 1985 Agat dialect with an interactive mode, file input and output, and drawings saved as SVG.

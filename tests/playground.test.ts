@@ -153,3 +153,34 @@ describe('debugging by replay', () => {
     expect(r.paused?.line).toBe(1);
   });
 });
+
+describe('sound', () => {
+  const MELODY = 'ЗВУК(1, 440); ? 1; ЗВОН(); ЛИН(0, 0, 5, 5);';
+
+  function play(src: string, sound: boolean, commands: string[] = []): { types: string[]; ms: number; skipped: boolean } {
+    const types: string[] = [];
+    const host = new PlaygroundHost([], (p) => { types.push(...p.gfx.map((e) => e.type)); }, { commands, seed: 1 }, 'ru', sound);
+    const t0 = performance.now();
+    runWith(src, host);
+    host.flush();
+    return { types, ms: performance.now() - t0, skipped: host.soundSkipped };
+  }
+
+  test('is sent to the page, and the program waits while it lasts', () => {
+    const r = play(MELODY, true);
+    expect(r.types).toEqual(['tone', 'beep', 'line']);
+    expect(r.ms).toBeGreaterThanOrEqual(295); // 100 for the tone, 200 for the bell
+    expect(r.skipped).toBe(false);
+  });
+
+  test('is left out, without waiting, in a run started by typing', () => {
+    const r = play(MELODY, false);
+    expect(r.types).toEqual(['line']);
+    expect(r.ms).toBeLessThan(90);
+    expect(r.skipped).toBe(true);
+  });
+
+  test('is not repeated when the debugger replays the program', () => {
+    expect(play('ЗВУК(1, 440); СТОП; ЗВОН();', true, ['ПУСК']).types).toEqual(['beep']);
+  });
+});

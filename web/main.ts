@@ -17,9 +17,10 @@ import { clearMark, editorMarks, markError, markPausedLine, markWarnings } from 
 import { decodeShare, encodeShare } from './lib/share.ts';
 import { inputLines, type PausedState } from './lib/playground-host.ts';
 import { startRendering } from './lib/renderer.ts';
+import { mayPlay, play, startSound, stopSound } from './lib/sound.ts';
 import { STRINGS, type Lang } from './lib/strings.ts';
 import { builtAt, formatBuildTime, version } from './lib/build-info.ts';
-import type { GfxEvent } from '../src/graphics.ts';
+import { isSound, type GfxEvent } from '../src/graphics.ts';
 import type { WorkerIn, WorkerOut } from './worker.ts';
 
 type Theme = 'light' | 'dark';
@@ -152,16 +153,19 @@ let debounceTimer: ReturnType<typeof setTimeout> | undefined;
 let hasGraphics = false;
 
 /** What to replay to get back to a pause; see DebugScript. */
-interface Run { doc: Text; input: string; seed: number; pauseAtStart: boolean; commands: string[] }
+interface Run { doc: Text; input: string; sound: boolean; seed: number; pauseAtStart: boolean; commands: string[] }
 
 /** The run now paused, if any. */
 let pausedRun: Run | undefined;
 
-function runNow(pauseAtStart = false): void {
+/** `sound` is for runs the user asked for: the ones that follow typing would
+ *  play a melody over and over, and browsers block sound before a click. */
+function runNow({ sound = false, pauseAtStart = false } = {}): void {
   if (!view) return;
   start({
     doc: view.state.doc,
     input: inputElement.value,
+    sound,
     seed: Math.floor(Math.random() * 2 ** 32),
     pauseAtStart,
     commands: [],
@@ -170,7 +174,7 @@ function runNow(pauseAtStart = false): void {
 
 /** Give a debugger command to the paused program. */
 function command(text: string): void {
-  if (pausedRun) start({ ...pausedRun, commands: [...pausedRun.commands, text] });
+  if (pausedRun) start({ ...pausedRun, sound: true, commands: [...pausedRun.commands, text] });
 }
 
 function start(run: Run): void {
@@ -178,6 +182,8 @@ function start(run: Run): void {
   cancelRun();
   const editor = view;
   const { doc } = run;
+  if (run.sound && mayPlay(doc.toString())) startSound();
+  else stopSound();
   const current = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
   worker = current;
   stopButton.disabled = false;
@@ -213,7 +219,8 @@ function start(run: Run): void {
       }
       case 'progress':
         textOutElement.append(r.output);
-        if (r.gfx.length > 0) {
+        r.gfx.filter(isSound).forEach(play);
+        if (!r.gfx.every(isSound)) {
           hasGraphics = true;
           canvasHost.hidden = false;
           draw(r.gfx);
@@ -224,7 +231,7 @@ function start(run: Run): void {
         if (editor.state.doc.eq(doc)) showPause(run, r);
         break;
       case 'done':
-        finish(t.done(r.durationMs) + inputNote(r.inputExhausted) + warning);
+        finish(t.done(r.durationMs) + inputNote(r.inputExhausted) + (r.soundSkipped ? t.soundSkipped : '') + warning);
         break;
       case 'error': {
         // While typing, a run can fail on text that has since changed.
@@ -246,6 +253,7 @@ function start(run: Run): void {
     lang,
     source: doc.toString(),
     input: inputLines(run.input),
+    sound: run.sound,
     debug: { commands: run.commands, seed: run.seed, pauseAtStart: run.pauseAtStart },
   };
   current.postMessage(msg);
@@ -310,14 +318,15 @@ function scheduleRun(): void {
 
 runButton.addEventListener('click', () => {
   if (pausedRun) command('ПУСК');
-  else runNow();
+  else runNow({ sound: true });
 });
 stepButton.addEventListener('click', () => {
   if (pausedRun) command('ШАГ');
-  else runNow(true);
+  else runNow({ sound: true, pauseAtStart: true });
 });
 stopButton.addEventListener('click', () => {
   cancelRun();
+  stopSound();
   canvasHost.hidden = !hasGraphics;
   debugPanel.hidden = true;
   if (view) clearMark(view);

@@ -13,6 +13,7 @@
     "examples",
     "SPEC.md",
     "README.md",
+    "CHANGELOG.md",
     "LICENSE"
   ],
   "engines": {
@@ -45,6 +46,8 @@
     "cli:build": "bun run scripts/cli-build.ts",
     "dev": "bun run scripts/web-build.ts --dev",
     "build": "bun run scripts/web-build.ts",
+    "preversion": "bun run scripts/changelog.ts check",
+    "version": "bun run scripts/changelog.ts release && git add CHANGELOG.md",
     "prepublishOnly": "bun run cli:build && bun test"
   },
   "devDependencies": {

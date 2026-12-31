@@ -14,13 +14,13 @@ import { RapiraError, errorText } from '../src/errors.ts';
 import type { Lang } from '../src/messages.ts';
 import { Paused, PlaygroundHost, type DebugScript, type PausedState, type Progress } from './lib/playground-host.ts';
 
-export type WorkerIn  = { kind: 'run'; lang: Lang; source: string; input: string[]; debug: DebugScript & { pauseAtStart: boolean } };
+export type WorkerIn  = { kind: 'run'; lang: Lang; source: string; input: string[]; sound: boolean; debug: DebugScript & { pauseAtStart: boolean } };
 export type WorkerOut =
   | { kind: 'start' }
   | { kind: 'warnings'; warnings: { line: number; col: number; message: string }[] }
   | ({ kind: 'progress' } & Progress)
   | ({ kind: 'paused' } & PausedState)
-  | { kind: 'done';  durationMs: number; inputExhausted: boolean }
+  | { kind: 'done';  durationMs: number; inputExhausted: boolean; soundSkipped: boolean }
   | { kind: 'error'; message: string; line?: number; col?: number; inputExhausted: boolean };
 
 const post = (msg: WorkerOut): void => (self as unknown as Worker).postMessage(msg);
@@ -28,7 +28,7 @@ const post = (msg: WorkerOut): void => (self as unknown as Worker).postMessage(m
 self.onmessage = (e: MessageEvent<WorkerIn>): void => {
   if (e.data.kind !== 'run') return;
   const t0 = performance.now();
-  const host = new PlaygroundHost(e.data.input, (progress) => post({ kind: 'progress', ...progress }), e.data.debug, e.data.lang);
+  const host = new PlaygroundHost(e.data.input, (progress) => post({ kind: 'progress', ...progress }), e.data.debug, e.data.lang, e.data.sound);
   post({ kind: 'start' });
   try {
     const interp = new Interpreter(host);
@@ -45,6 +45,7 @@ self.onmessage = (e: MessageEvent<WorkerIn>): void => {
       kind: 'done',
       durationMs: Math.round(performance.now() - t0),
       inputExhausted: host.inputExhausted,
+      soundSkipped: host.soundSkipped,
     });
   } catch (err) {
     host.flush();

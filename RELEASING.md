@@ -14,13 +14,16 @@
    git switch main && git pull && git status
    ```
 
-2. Optionally, preview the package contents:
+2. Check that `CHANGELOG.md` describes the release under "Unreleased". The
+   release gives that section its version and date, and stops if it is empty.
+
+3. Optionally, preview the package contents:
 
    ```sh
    bun run cli:build && just pack
    ```
 
-3. Release with one of:
+4. Release with one of:
 
    ```sh
    just publish         # 0.1.2 → 0.1.3
@@ -28,18 +31,18 @@
    just publish-major   # 0.1.2 → 1.0.0
    ```
 
-   This runs the tests and typecheck, bumps `package.json`, commits
+   This runs the tests and typecheck, bumps `package.json`, dates the changelog, commits
    `chore: release vX.Y.Z`, tags it, and pushes the commit and tag. The push to
    `main` also redeploys the playground.
 
-4. Watch the workflow:
+5. Watch the workflow:
 
    ```sh
    gh run list --workflow publish.yml --limit 1
    gh run watch
    ```
 
-5. Check the published version:
+6. Check the published version:
 
    ```sh
    npm view rapira version

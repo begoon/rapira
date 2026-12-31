@@ -5,7 +5,7 @@
 
 import { debugCommand, literal, type DebugAction, type DebugSession } from '../../src/debug.ts';
 import { RapiraError, RuntimeError } from '../../src/errors.ts';
-import type { GfxEvent, GraphicsSink } from '../../src/graphics.ts';
+import { BEEP, isSound, type GfxEvent, type GraphicsSink, type SoundEvent } from '../../src/graphics.ts';
 import type { Host } from '../../src/interpreter.ts';
 import { msg, type Lang } from '../../src/messages.ts';
 
@@ -43,9 +43,11 @@ const MAX_GFX_EVENTS = 200_000;
 
 export class PlaygroundHost implements Host {
   // No `fs`: file operations throw cleanly via the interpreter's requireFs check.
-  readonly gfx: GraphicsSink = { emit: (event) => this.draw(event) };
+  readonly gfx: GraphicsSink = { emit: (event) => isSound(event) ? this.play(event) : this.draw(event) };
   /** The program asked for more input than there was. */
   inputExhausted = false;
+  /** The program made a sound in a run that is not to be heard. */
+  soundSkipped = false;
 
   private pending: Progress = { output: '', gfx: [] };
   private outputChars = 0;
@@ -61,6 +63,7 @@ export class PlaygroundHost implements Host {
     private readonly send: (progress: Progress) => void,
     script: DebugScript = { commands: [], seed: 0 },
     private readonly lang: Lang = 'ru',
+    private readonly sound = false,
   ) {
     this.commands = [...script.commands];
     this.random = seededRandom(script.seed);
@@ -110,6 +113,22 @@ export class PlaygroundHost implements Host {
 
   pause(ms: number): void {
     if (this.commands.length > 0) return; // replaying: the user has already waited
+    this.sleep(ms);
+  }
+
+  /** A sound holds the program up while it lasts, so that the notes of a melody
+   *  and the drawing between them come in order. */
+  private play(event: SoundEvent): void {
+    if (this.commands.length > 0) return; // replaying: it has been heard
+    if (!this.sound) {
+      this.soundSkipped = true;
+      return;
+    }
+    this.draw(event);
+    this.sleep(event.type === 'beep' ? BEEP.durationMs : event.durationMs);
+  }
+
+  private sleep(ms: number): void {
     this.flush();
     if (ms > 0) Atomics.wait(new Int32Array(sharedBuffer()), 0, 0, ms);
   }

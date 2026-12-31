@@ -145,6 +145,10 @@ Most tests use the `run(src, input?)` convenience in `src/interpreter.ts`; tests
 
 The line at the bottom of the playground shows the `package.json` version and the build time. `scripts/web-build.ts` passes both in as `define` constants, read in `web/lib/build-info.ts`.
 
+### Sound
+
+`ЗВОН` and `ЗВУК` go through the graphics events. `PlaygroundHost` sends them on and sleeps while they last, but only in runs the user started: it skips them in reruns after an edit and in debugger replays. `web/lib/sound.ts` schedules them one after another.
+
 ### Playground languages
 
 There is one playground. `scripts/playground-pages.ts` writes the bundled page to `/` and `/en/`, differing in `<html lang>` and the head; `main.ts` reads that and takes every visible string from `web/lib/strings.ts`. Don't put text in `main.ts`. A string missing in one language fails the type check. Interpreter messages come from `src/messages.ts`; the page tells the worker its language. A new snippet needs an English title in `EXAMPLE_TITLES_EN`.
@@ -187,6 +191,10 @@ These are listed in `SPEC.md`'s "Deferred from MVP" section. If you implement an
 - `ОКСИМ`, `ЭКЦВ` — read pixel/colour from a framebuffer we don't keep
 - `ВКЛ`/`ВЫКЛ`/`КАТАЛОГ`/`ЗАПУСК` — trace/shell ops with limited educational value here
 - `ТКС` (text on the graphics surface) and `РЖМ` (graphics mode) — Tier 2 work
+
+## Changelog
+
+Add a line under "Unreleased" in `CHANGELOG.md` with every change a user would notice, in the same commit. Write it for users: what they can do now, not how the code changed. `npm version` dates the section (`scripts/changelog.ts`).
 
 ## Style
 

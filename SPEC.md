@@ -289,8 +289,8 @@ I/O & system:
 | Name             | Meaning                                              |
 | ---------------- | ---------------------------------------------------- |
 | `ПАУЗА(N)`       | sleep N/10 seconds (CLI and web worker: `Atomics.wait`; tests: recorded, no-op) |
-| `ЗВОН()`         | emits `beep` GfxEvent                                |
-| `ЗВУК(N1, N2)`   | emits `tone` GfxEvent (N1 = duration in 1/10 sec, N2 = freq Hz) |
+| `ЗВОН()`         | bell (`beep` GfxEvent)                               |
+| `ЗВУК(N1, N2)`   | tone (`tone` GfxEvent; N1 = duration in 1/10 sec, N2 = freq Hz, 0 = a rest) |
 | `ПРИГЛ(Л)`       | sets the prompt text printed before each console `ВВОД` |
 
 Graphics (emit events to host `GraphicsSink` — see *Graphics architecture* below):
@@ -358,6 +358,8 @@ type GfxEvent =
   | { type: 'beep' }                     // ЗВОН
   | { type: 'tone',   freqHz: number, durationMs: number };  // ЗВУК
 ```
+
+The playground plays sounds when a program is started with the Run or Step button, not when it reruns after an edit. The program waits while a sound lasts. The CLI is silent and doesn't wait.
 
 Hosts (CLI → SVG; web → `<canvas>`) consume the stream. The Agat colour palette (16 indexed colours of Агат-9 in high-resolution mode) is mapped to RGB in the host.
 

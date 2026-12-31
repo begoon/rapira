@@ -36,4 +36,5 @@ export const EXAMPLE_TITLES_EN: Record<string, string> = {
   '12_lucky_tickets': 'Lucky tickets, from the 1985 description',
   '13_power': 'Raising to a power, from the 1985 description',
   '14_table_search': 'Table search, from the 1985 description',
+  '15_melody': 'A folk song: pitch and length of each note',
 };

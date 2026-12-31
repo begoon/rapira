@@ -20,10 +20,19 @@ export type GfxEvent =
   | { type: 'cursor'; x: number; y: number }
   | { type: 'origin'; x: number; y: number }
   | { type: 'scale'; sx: number; sy: number }
-  // Audio events (from ЗВОН/ЗВУК). The renderer ignores them; the
-  // playground may route them to Web Audio.
+  | SoundEvent;
+
+/** From ЗВОН and ЗВУК. Renderers ignore them; the playground plays them. */
+export type SoundEvent =
   | { type: 'beep' }
   | { type: 'tone'; freqHz: number; durationMs: number };
+
+export function isSound(event: GfxEvent): event is SoundEvent {
+  return event.type === 'beep' || event.type === 'tone';
+}
+
+/** What ЗВОН sounds like; the 1985 text doesn't say. */
+export const BEEP = { freqHz: 1000, durationMs: 200 };
 
 export interface GraphicsSink {
   emit(event: GfxEvent): void;
