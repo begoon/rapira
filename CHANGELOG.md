@@ -8,6 +8,7 @@ What changed for people who use Rapira, on the command line (`npx rapira`) and a
 
 - Texts inside tuples, sets and records are printed with quotes, `<"а", 1>`, so a text and a number can be told apart.
 - A width after a text, `Т:10`, now makes a proper column: the text starts at the left, and one that is too long is cut. Before, it was moved to the right and never cut.
+- A real number with a width, `Х:6`, loses last digits of its fraction if it doesn't fit: `12.345:4` prints `12.3`. `Х:6:2` works as before.
 
 ## 0.12.0 — 2026-12-31
 

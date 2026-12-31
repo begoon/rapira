@@ -166,7 +166,7 @@ function exponential(n: number): string {
 /** An item of ВЫВОД, with its `:width:precision` if any (manual, 5.3.10). A number has a space
  *  before it, which keeps it apart from its neighbour, unless it fits the width given.
  *  Numbers are moved to the right of their column, other values to the left, and a text
- *  that is too long is cut. */
+ *  that is too long is cut. So is the fraction of a real number, unless a precision is given. */
 export function displayItem(v: RValue, width: number | null, precision: number | null): string {
   if (v.kind !== 'int' && v.kind !== 'real') {
     const text = display(v);
@@ -177,8 +177,19 @@ export function displayItem(v: RValue, width: number | null, precision: number |
   if (precision !== null) {
     if (v.kind === 'int') s = precision > 0 ? `${v.value}.${'0'.repeat(precision)}` : s;
     else if (Math.abs(v.value) < MAX_FIXED) s = v.value.toFixed(precision);
+  } else if (v.kind === 'real' && width) {
+    s = shortenReal(s, width);
   }
   return width && s.length <= width ? s.padStart(width, ' ') : ` ${s}`;
+}
+
+/** Drop last digits of the fraction to fit `width`, but not all of them: 12.345 → 12.3,
+ *  0.1234Е30 → 0.1Е30. If that isn't enough, the number stays whole. */
+function shortenReal(s: string, width: number): string {
+  const [, whole, fraction, exponent = ''] = /^(-?\d+\.)(\d+)(Е.*)?$/.exec(s) ?? [];
+  if (whole === undefined || fraction === undefined) return s;
+  const room = width - whole.length - exponent.length;
+  return room >= 1 ? whole + fraction.slice(0, room) + exponent : s;
 }
 
 function dedupe(xs: RValue[]): RValue[] {
