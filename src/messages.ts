@@ -51,6 +51,8 @@ export const wanted = {
   symbol: (text: string) => say(`«${text}»`, `“${text}”`),
   procedureName: say('имя процедуры', 'a procedure name'),
   functionName: say('имя функции', 'a function name'),
+  mode: say('СЛЕД или ПРОКРУТКУ', 'СЛЕД or ПРОКРУТКУ'),
+  tracedName: say('имя для прокрутки', 'a name to trace'),
   localName: say('имя локального объекта', 'a local name'),
   parameterName: say('имя параметра', 'a parameter name'),
   loopVariable: say('имя переменной цикла', 'a loop variable name'),

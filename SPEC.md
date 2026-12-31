@@ -491,7 +491,15 @@ The line shown is the one about to be executed. Statements sharing a line are on
 - **CLI**: `--debug` pauses before the first line. Without it, `СТОП` pauses only when input is a terminal; with piped input it prints `СТОП` and the program goes on. Enter is short for `ШАГ`, and `ИМЕНА` (our addition) lists the names.
 - **Playground**: the buttons do the same, and names are always shown. Each command re-runs the program from the start with the same input and random numbers, so stepping after a long computation repeats it.
 
-The trace settings of §35 (`ВКЛ ОТЛАДКУ`, `СЛЕД` and so on) are not implemented.
+**Tracing** (§35; programmer's manual, §5.6.3) prints what the program does as it runs. `ВКЛ` turns a kind of message on, `ВЫКЛ` turns it off.
+
+| Statement | Messages |
+| --------- | -------- |
+| `ВКЛ ПРОКРУТКУ: А, Б;` | each value given to these names: `А = 125`, or `А[...] = 5` for a part of it. Without a list, all names |
+| `ВКЛ СЛЕД;` | each call of the program's own procedures and functions, `ЦЕЛЬ(12)`, and its end: `ЦЕЛЬ => 5`, or `КОНЕЦ РАБОТЫ "СТРЕЛА"` for a procedure |
+| `ВКЛ СЛЕД СТРОК;` | the numbers of the lines executed: `#12 #13 #25` |
+
+`ПРОКРУТКУ ИМЕН` is the same as `ПРОКРУТКУ`. Names count wherever they are, also as loop variables and parameters written to. `ВЫКЛ СЛЕД` turns off `СЛЕД СТРОК` too. After `ВКЛ ПРОКРУТКУ;`, `ВЫКЛ ПРОКРУТКУ: А;` leaves out `А`. Messages go to the program's output, each on a line of its own, and long values are cut. The words are not reserved. The other settings of `ВКЛ` are not implemented.
 
 ## Errors
 
@@ -506,7 +514,7 @@ Reading a name that has no value gives `.пусто` (§2.4), so a misspelled na
 - File-state operators `ЗАПЕРЕТЬ`, `ОТПЕРЕТЬ`
 - `ВВОД ИЗ ДЗУ` and `ДЗУ` (disk storage; not modelled)
 - `НА БУМАГУ` printer direction (currently falls back to stdout)
-- `ВКЛ` and `ВЫКЛ` (tracing, logging, protection of names), `КАТАЛОГ`, `ЗАПУСК`
+- `ВКЛ` and `ВЫКЛ` for anything but `СЛЕД` and `ПРОКРУТКУ` (redirecting output and input, logging, protection of names), `КАТАЛОГ`, `ЗАПУСК`
 - `РУЧКА`, `КНОПКА` (game paddles)
 - `АДРЧ`, `АДРЗ`, `АДРВЫЗ` (memory and machine code)
 - `ОКСИМ`, `ЭКЦВ` (reading the screen back)

@@ -16,7 +16,7 @@ import { STANDARD, TAKES_FILE, UNSUPPORTED, normalize } from './keywords.ts';
 import { msg } from './messages.ts';
 import { type GraphicsSink, NullSink, BufferingSink } from './graphics.ts';
 import { registerGraphics } from './stdlib/gfx.ts';
-import type { DebugAction, DebugName, DebugSession } from './debug.ts';
+import { literal, type DebugAction, type DebugName, type DebugSession } from './debug.ts';
 import { type FileHandle, type FileSystem, InMemoryFileSystem } from './fs.ts';
 import { DataReader, wordValue } from './data.ts';
 
@@ -268,6 +268,9 @@ function findCall(e: Expr): boolean {
   }
 }
 
+/** How СЛЕД calls a routine: by the name it was called by, if there was one. */
+const calledName = (callee: Expr): string => callee.kind === 'Name' ? callee.segments.join("'") : '.ВЫР.';
+
 /** An operation needs a value: name the variable that has none, not just its kind. */
 function requireValue(e: Expr, v: RValue): RValue {
   if (v.kind === 'empty' && e.kind === 'Name') throw new RuntimeError(msg.noValue(e.segments.join("'")), e.pos);
@@ -296,6 +299,16 @@ export class Interpreter {
   private stepFrom: Stmt | null = null;
   /** Statements typed at a pause must not pause in turn. */
   private paused = false;
+
+  /** ВКЛ ПРОКРУТКУ. With `all`, `names` are the exceptions. */
+  private tracedNames = { all: false, names: new Set<string>() };
+  /** ВКЛ СЛЕД, ВКЛ СЛЕД СТРОК. */
+  private traceCalls = false;
+  private traceLines = false;
+  private lastTraced: Stmt | null = null;
+
+  /** What the line being printed holds: nothing yet, a program's text, or line numbers. */
+  private line: 'new' | 'text' | 'numbers' = 'new';
 
   constructor(private readonly host: Host) {
     defineNativeFns(this.global);
@@ -420,9 +433,72 @@ export class Interpreter {
       if (e === EXIT || e === QUIT) return;
       throw e;
     } finally {
+      this.endNumbers();
+      this.line = 'new';
       this.stepping = false;
       this.calls = [];
     }
+  }
+
+  // -------- output and tracing --------
+
+  private write(text: string): void {
+    if (text === '') return;
+    this.endNumbers();
+    this.host.write(text);
+    this.line = text.endsWith('\n') ? 'new' : 'text';
+  }
+
+  /** A message of ПРОКРУТКА or СЛЕД, always on a line of its own. */
+  private writeTrace(text: string): void {
+    if (this.line === 'text') this.host.writeln();
+    this.write(`${text}\n`);
+  }
+
+  private endNumbers(): void {
+    if (this.line !== 'numbers') return;
+    this.host.writeln();
+    this.line = 'new';
+  }
+
+  private setTrace(s: Stmt & { kind: 'Trace' }): void {
+    if (s.what === 'calls') {
+      this.traceCalls = s.on;
+      if (!s.on) this.traceLines = false; // so says the manual
+    } else if (s.what === 'lines') {
+      this.traceLines = s.on;
+      this.lastTraced = s;
+    } else if (s.names === null) {
+      this.tracedNames = { all: s.on, names: new Set() };
+    } else {
+      const { all, names } = this.tracedNames;
+      for (const { name } of s.names) {
+        if (s.on === all) names.delete(name);
+        else names.add(name);
+      }
+    }
+  }
+
+  private traceLine(s: Stmt): void {
+    if (s.kind === 'Empty' || s.kind === 'ProcDef' || s.kind === 'FuncDef' || this.paused) return;
+    const last = this.lastTraced;
+    if (last && s !== last && s.pos.line === last.pos.line) return;
+    this.lastTraced = s;
+    if (this.line === 'text') this.host.writeln();
+    this.host.write(`${this.line === 'numbers' ? ' ' : ''}#${s.pos.line}`);
+    this.line = 'numbers';
+  }
+
+  /** Report a value given to `name`, or to a part of it. */
+  private traceValue(name: string, part: boolean, value: RValue): void {
+    const { all, names } = this.tracedNames;
+    if (all === names.has(name)) return;
+    this.writeTrace(`${name}${part ? '[...]' : ''} = ${literal(value)}`);
+  }
+
+  private assign(place: Place, value: RValue, env: Env): void {
+    writePlace(place, value, env);
+    this.traceValue(place.name, place.steps.length > 0, value);
   }
 
   // -------- debugger --------
@@ -437,6 +513,7 @@ export class Interpreter {
 
   private pauseAt(s: Stmt, env: Env): void {
     if (!this.host.debug || this.paused) return;
+    this.endNumbers();
     this.stepping = false;
     this.paused = true;
     let action: DebugAction;
@@ -488,11 +565,13 @@ export class Interpreter {
   private evalStmt(s: Stmt, env: Env): void {
     this.host.checkpoint?.();
     if (this.stepping) this.stepTo(s, env);
+    if (this.traceLines) this.traceLine(s);
     switch (s.kind) {
       case 'Empty': return;
+      case 'Trace': return this.setTrace(s);
       case 'Stop':
         if (this.host.debug) this.pauseAt(s, env);
-        else this.host.write('СТОП\n');
+        else this.write('СТОП\n');
         return;
       case 'Run':   return;                                  // ПУСК only means something at a pause
       case 'Exit':  throw EXIT;
@@ -537,7 +616,7 @@ export class Interpreter {
       case 'Control': {
         const v = this.evalExpr(s.cond, env);
         if (!isTruthy(v, s.cond.pos)) {
-          this.host.write('СРАБОТАЛ КОНТРОЛЬ\n');
+          this.write('СРАБОТАЛ КОНТРОЛЬ\n');
           throw new RuntimeError(msg.assertionFailed, s.pos);
         }
         return;
@@ -568,6 +647,7 @@ export class Interpreter {
         this.openedAs.set(s.handle, handle);
         const file: RValue = { kind: 'file', handle };
         env.set(s.handle, file);
+        this.traceValue(s.handle, false, file);
         return;
       }
       case 'FileClose': {
@@ -640,6 +720,7 @@ export class Interpreter {
     try {
       for (const v of values) {
         env.set(name, v);
+        this.traceValue(name, false, v);
         if (!runBody()) return;
       }
     } finally {
@@ -713,11 +794,13 @@ export class Interpreter {
     }
     if (s.direction.kind === 'paper') {
       // No printer in this implementation — fall back to stdout with a marker
-      this.host.write(text);
+      this.write(text);
       return;
     }
-    this.host.write(parts.join(''));
-    if (!s.suppressNewline) this.host.writeln();
+    this.write(parts.join(''));
+    if (s.suppressNewline) return;
+    this.host.writeln();
+    this.line = 'new';
   }
 
   private evalInput(s: Stmt & { kind: 'Input' }, env: Env): void {
@@ -731,8 +814,10 @@ export class Interpreter {
         const handle = this.fileNamed(s.direction.handle, env);
         return this.fileOp('ВВОД ИЗ ФАЙЛА', s.pos, () => fs.readLine(handle)); // fails at the end
       }
-      if (this.inputPrompt && s.direction.kind === 'console') this.host.write(this.inputPrompt);
-      return this.host.readLine();
+      if (this.inputPrompt && s.direction.kind === 'console') this.write(this.inputPrompt);
+      const line = this.host.readLine();
+      if (line !== null) this.line = 'new'; // what is typed ends with Enter
+      return line;
     };
 
     if (s.mode === 'texts') {
@@ -822,11 +907,12 @@ export class Interpreter {
     if (right.kind !== 'tuple') throw new RuntimeError(msg.operatorUndefined('+', left, right), value.pos);
     if (left.owned) for (const x of right.items) left.items.push(x);
     else env.setOwned(name, { kind: 'tuple', items: [...left.items, ...right.items] });
+    this.traceValue(name, false, env.peek(name));
     return true;
   }
 
   private evalAssign(target: LValue, value: RValue, env: Env): void {
-    writePlace(this.resolve(target, env), value, env);
+    this.assign(this.resolve(target, env), value, env);
   }
 
   // -------- expressions --------
@@ -1016,7 +1102,7 @@ export class Interpreter {
     if (callee.kind === 'native') return this.callNative(callee, this.nativeArgs(callee.name, argsE, env), pos);
     if (callee.kind === 'func') {
       const args = argsE.map((a) => this.evalExpr(a, env));
-      return this.runFunc(callee.def, args, pos);
+      return this.runFunc(callee.def, args, pos, calledName(calleeE));
     }
     if (callee.kind === 'proc') {
       throw new RuntimeError(msg.procedureAsFunction(callee.def.name), pos);
@@ -1031,19 +1117,19 @@ export class Interpreter {
       return;
     }
     if (callee.kind === 'proc') {
-      this.runProc(callee.def, argsE, env, pos);
+      this.runProc(callee.def, argsE, env, pos, calledName(calleeE));
       return;
     }
     if (callee.kind === 'func') {
       // Calling a func as a statement: legal, result discarded.
       const args = argsE.map((a) => this.evalExpr(a, env));
-      this.runFunc(callee.def, args, pos);
+      this.runFunc(callee.def, args, pos, calledName(calleeE));
       return;
     }
     throw this.notCallable(calleeE, callee, pos);
   }
 
-  private runFunc(def: FuncDef, args: RValue[], pos: Pos): RValue {
+  private runFunc(def: FuncDef, args: RValue[], pos: Pos, name: string): RValue {
     if (args.length !== def.params.length) {
       throw new RuntimeError(msg.arity(def.name, def.params.length, args.length), pos);
     }
@@ -1051,9 +1137,11 @@ export class Interpreter {
     def.params.forEach((p, i) => { local.declare(p.name, args[i]!); local.protect(p.name, 'param'); });
     for (const n of def.locals) local.declare(n, EMPTY);
     this.calls.push(def.name);
+    if (this.traceCalls) this.writeTrace(`${name}(${args.map((v) => literal(v)).join(', ')})`);
     try {
       this.runRoutineBody(def.body, local);
       const result = this.evalExpr(def.result, local);
+      if (this.traceCalls) this.writeTrace(`${name} => ${literal(result)}`);
       this.calls.pop();
       return result;
     } catch (e) {
@@ -1071,7 +1159,7 @@ export class Interpreter {
     }
   }
 
-  private runProc(def: ProcDef, argsE: Expr[], callerEnv: Env, pos: Pos): void {
+  private runProc(def: ProcDef, argsE: Expr[], callerEnv: Env, pos: Pos, name: string): void {
     if (argsE.length !== def.params.length) {
       throw new RuntimeError(msg.arity(def.name, def.params.length, argsE.length), pos);
     }
@@ -1095,15 +1183,24 @@ export class Interpreter {
     for (const n of def.locals) local.declare(n, EMPTY);
 
     this.calls.push(def.name);
+    if (this.traceCalls) {
+      const shown = def.params.map((p) => {
+        const place = outputs.find((o) => o.param === p)?.place;
+        const target = place ? `${place.name}${place.steps.length > 0 ? '[...]' : ''}` : '';
+        return p.mode === 'out' ? target : `${target}${place ? ' = ' : ''}${literal(local.peek(p.name))}`;
+      });
+      this.writeTrace(`${name}(${shown.join(', ')})`);
+    }
     try {
       this.runRoutineBody(def.body, local);
       this.calls.pop();
+      if (this.traceCalls) this.writeTrace(`КОНЕЦ РАБОТЫ "${name}"`);
     } catch (e) {
       throw isStackOverflow(e) ? tooDeep(pos) : e;
     }
 
     // Write back out / inout parameters to the places resolved at the call.
-    for (const { param, place } of outputs) writePlace(place, local.get(param.name), callerEnv);
+    for (const { param, place } of outputs) this.assign(place, local.get(param.name), callerEnv);
   }
 
   private exprToLValue(e: Expr): LValue {

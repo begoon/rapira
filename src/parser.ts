@@ -1,11 +1,11 @@
 import { lex, type Token, type TokenKind } from './lexer.ts';
-import { ParseError, type LexError, type SourceError } from './errors.ts';
+import { type Pos, ParseError, type LexError, type SourceError } from './errors.ts';
 import { msg, same, wanted, type Message } from './messages.ts';
 import type {
   Expr, Stmt, Program, LValue, Param, ProcDef, FuncDef,
   CaseWhen, LoopHeader, OutputItem, OutputDirection, InputDirection, InputMode,
 } from './ast.ts';
-import { UNSUPPORTED, normalize } from './keywords.ts';
+import { UNSUPPORTED, UNSUPPORTED_MODES, normalize } from './keywords.ts';
 
 /** Throws the first error. */
 export function parse(tokens: Token[]): Program {
@@ -228,7 +228,42 @@ class Parser {
       case 'SEMI':    // empty statement
         return { kind: 'Empty', pos: t.pos };
     }
-    return this.parseAssignOrCall();
+    return this.parseTrace() ?? this.parseAssignOrCall();
+  }
+
+  /** `ВКЛ СЛЕД` and the like. These words are not reserved, so only another word
+   *  after ВКЛ, or nothing, tells the statement from the use of a name. */
+  private parseTrace(): Stmt | null {
+    const start = this.peek(), next = this.peek(1);
+    const word = normalize(start.text);
+    if (start.kind !== 'IDENT' || (word !== 'ВКЛ' && word !== 'ВЫКЛ')) return null;
+    if (!this.atStatementEnd(1) && (!isWordToken(next) || ['AND', 'OR', 'OF', 'KIND'].includes(next.kind))) return null;
+    this.advance();
+    const mode = normalize(next.text);
+    if (UNSUPPORTED_MODES.has(mode)) throw new ParseError(msg.unsupported(`${word} ${mode}`), start.pos);
+    const trace = { kind: 'Trace', on: word === 'ВКЛ', pos: start.pos } as const;
+    if (mode === 'СЛЕД') {
+      this.advance();
+      const lines = this.matchWord('СТРОК');
+      return { ...trace, what: lines ? 'lines' : 'calls', names: null };
+    }
+    if (mode !== 'ПРОКРУТКУ') throw expected(wanted.mode, next);
+    this.advance();
+    this.matchWord('ИМЕН');
+    if (!this.match('COLON')) return { ...trace, what: 'names', names: null };
+    const names: { name: string; pos: Pos }[] = [];
+    do {
+      const { pos } = this.peek();
+      names.push({ name: this.normalizedIdent(wanted.tracedName), pos });
+    } while (this.match('COMMA'));
+    return { ...trace, what: 'names', names };
+  }
+
+  /** Skip a word that isn't reserved, if it comes next. */
+  private matchWord(word: string): boolean {
+    const found = this.at('IDENT') && normalize(this.peek().text) === word;
+    if (found) this.advance();
+    return found;
   }
 
   // ---- routine definitions ----

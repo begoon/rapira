@@ -71,9 +71,14 @@ export function isReservedWord(text: string): boolean {
 /** Statements and built-ins of the 1985 text that we don't have, listed in SPEC.md.
  *  They stay ordinary names, but using one says what is wrong. */
 export const UNSUPPORTED: ReadonlySet<string> = new Set([
-  'ВКЛ', 'ВЫКЛ', 'КАТАЛОГ', 'ЗАПУСК', 'ЗАПЕРЕТЬ', 'ОТПЕРЕТЬ', 'МОДУЛЬ', 'СТАРТ', 'ФИНИШ',
+  'КАТАЛОГ', 'ЗАПУСК', 'ЗАПЕРЕТЬ', 'ОТПЕРЕТЬ', 'МОДУЛЬ', 'СТАРТ', 'ФИНИШ',
   'РУЧКА', 'КНОПКА', 'ОКСИМ', 'ЭКЦВ', 'АДРЧ', 'АДРЗ', 'АДРВЫЗ',
   'ДЗУ', 'РЖМ',
+]);
+
+/** What ВКЛ and ВЫКЛ (§35) can also switch in the 1985 text, but not here. */
+export const UNSUPPORTED_MODES: ReadonlySet<string> = new Set([
+  'ВЫВОД', 'ОТЛАДКУ', 'ПРОТОКОЛ', 'ВВОД', 'ЧАСТ', 'ЗАЩИТУ', 'МОДУЛЬ', 'МЕНЮ',
 ]);
 
 /** Built-ins of Appendix 3 that we have. They can't be assigned to. Those we added can:

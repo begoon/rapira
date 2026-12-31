@@ -84,6 +84,8 @@ export type Stmt =
   | { kind: 'Input';  direction: InputDirection; mode: InputMode; targets: LValue[]; pos: Pos }
   | { kind: 'Control'; cond: Expr; pos: Pos }
   | { kind: 'Stop';   pos: Pos }
+  /** ВКЛ and ВЫКЛ of ПРОКРУТКУ (names; null for all of them), СЛЕД and СЛЕД СТРОК. */
+  | { kind: 'Trace'; on: boolean; what: 'names' | 'calls' | 'lines'; names: { name: string; pos: Pos }[] | null; pos: Pos }
   | { kind: 'Exit';   pos: Pos }
   | { kind: 'Run';    pos: Pos }   // ПУСК
   | { kind: 'Empty';  pos: Pos }

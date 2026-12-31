@@ -123,6 +123,10 @@ CLI **and** web worker both use `Atomics.wait` on a fresh `SharedArrayBuffer` fo
 
 `Host.debug?(session)` is called at `СТОП` and after `ШАГ`; the command language is in `src/debug.ts`. Hosts without it just print `СТОП`. The playground can't block for a command, so a pause ends the run (`Paused`) and the page replays it with one more command. Anything a program can observe must therefore repeat exactly: randomness goes through `Host.random`, and a new non-deterministic built-in would need the same treatment.
 
+### Tracing
+
+`ВКЛ СЛЕД` and `ПРОКРУТКУ` print from the interpreter, each message on its own line. So write program output with `Interpreter.write`, not `host.write`, and give variables their values through `Interpreter.assign` (or call `traceValue`), or the trace misses them.
+
 ### CLI must work under plain Node, not just Bun
 
 Anything in `cli/` runs in `npx rapira` from Node — no Bun-specific APIs. Don't introduce `Bun.sleepSync`, `Bun.file`, or `Bun.spawn` in `cli/`. The interpreter core in `src/` already avoids these; keep it that way. `scripts/` files run via `bun` so they're free to use Bun APIs.
@@ -205,7 +209,7 @@ These are listed in `SPEC.md`'s "Deferred from MVP" section. If you implement an
 - `КЛАВ`, `НАЖАТО` in the playground (they work in the CLI) — a run can't wait for the page; same reason as typed `ВВОД`
 - Hardware-bound built-ins (`АДРЧ`, `АДРЗ`, `АДРВЫЗ`, `РУЧКА`, `КНОПКА`, `ДЗУ`)
 - `ОКСИМ`, `ЭКЦВ` — read pixel/colour from a framebuffer we don't keep
-- `ВКЛ`/`ВЫКЛ`/`КАТАЛОГ`/`ЗАПУСК` — trace/shell ops with limited educational value here
+- `ВКЛ`/`ВЫКЛ` other than `СЛЕД` and `ПРОКРУТКУ`, `КАТАЛОГ`, `ЗАПУСК` — redirection, protection of names, shell ops
 - `РЖМ` (graphics modes) — we have one mode; `СИМРИС` stands in for ГЦС by drawing on 8 × 8 pixel cells
 - Compound names (`А'Б`) — parsed, an error at run time
 

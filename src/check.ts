@@ -93,6 +93,7 @@ export function unsetNames(program: Program, isBuiltIn: (name: string) => boolea
       case 'Output':  for (const it of s.items) readAll(it.expr, it.width, it.precision); return;
       case 'Input':   s.targets.forEach(write); return;
       case 'Control': read(s.cond); return;
+      case 'Trace':   for (const n of s.names ?? []) if (!reads.has(n.name)) reads.set(n.name, n.pos); return;
       case 'FileOpen':  read(s.path); set.add(s.handle); return;
       case 'FileErase': read(s.path); return;
       case 'FilePosition': read(s.handle); read(s.value); return;

@@ -237,6 +237,20 @@ The turtle is called Чертёжник ("draftsman"). It crawls over a 256 × 2
 ДУГА(130, 110, 10, 10, 0, 360);
 ```
 
+## Finding mistakes
+
+When a program gives a wrong answer, watch what it does. `ВКЛ ПРОКРУТКУ:` prints every value that the names after it get:
+
+```rapira-run
+ВКЛ ПРОКРУТКУ: С;
+0 -> С;
+ДЛЯ К ОТ 1 ДО 4 ::
+   С + К -> С
+ВСЕ;
+```
+
+`ВКЛ СЛЕД` prints each call of a procedure or function and its result, and `ВЫКЛ` turns the messages off. You can also go through a program line by line with the Step button.
+
 ## Running it on your computer
 
 You need either Node.js 18 or newer, or Bun:

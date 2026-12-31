@@ -7,7 +7,8 @@ What changed for people who use Rapira, on the command line (`npx rapira`) and a
 ### Added
 
 - `ДУГА` draws arcs, circles and ellipses, as in the 1985 programmer's manual: `ДУГА(128, 128, 50, 50, 0, 360);` is a circle.
-- Ten more examples in the playground: a snowman, a pie chart, a tree, the graph of the sine, a times table, prime numbers, sorting, the Tower of Hanoi, palindromes and counting letters.
+- `ВКЛ СЛЕД;` prints every call of your procedures and functions with its result, `ВКЛ ПРОКРУТКУ: А, Б;` every value these names get, and `ВКЛ СЛЕД СТРОК;` the numbers of the lines executed. `ВЫКЛ` turns them off.
+- Eleven more examples in the playground: a snowman, a pie chart, a tree, the graph of the sine, a times table, prime numbers, sorting, the Tower of Hanoi, palindromes, counting letters and tracing.
 
 ## 0.10.0 — 2026-12-31
 

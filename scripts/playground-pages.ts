@@ -48,4 +48,5 @@ export const EXAMPLE_TITLES_EN: Record<string, string> = {
   '24_tree': 'A tree of turtle lines, drawn by recursion',
   '25_sine': 'The graph of the sine',
   '26_letter_count': 'Counting letters: a table of records',
+  '27_trace': 'Tracing calls and values: how recursion works',
 };
