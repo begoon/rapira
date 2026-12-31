@@ -83,6 +83,12 @@ class Parser {
     return null;
   }
 
+  /** Does the k-th token from here end a statement? Closing words such as ВСЕ are
+   *  identifier-shaped, so an optional name has to rule them out first. */
+  private atStatementEnd(k = 0): boolean {
+    return ['SEMI', 'EOF', 'ALL', 'ELSE', 'KNC', 'RES', 'BANG'].includes(this.peek(k).kind);
+  }
+
   // Optional trailing semicolons are allowed in many places.
   private skipSemis(): void {
     while (this.match('SEMI')) { /* consume */ }
@@ -125,6 +131,11 @@ class Parser {
       case 'OPEN':     return this.parseFileOpen();
       case 'CLOSE':    return this.parseFileClose();
       case 'POSITION': return this.parseFilePosition();
+      case 'ROBIK':   // language directives (§2): accepted, no effect
+      case 'RAPIRA':
+        if (!this.atStatementEnd(1)) break; // otherwise an ordinary name
+        this.advance();
+        return { kind: 'Empty', pos: t.pos };
       case 'SEMI':    // empty statement
         return { kind: 'Empty', pos: t.pos };
     }
@@ -362,12 +373,11 @@ class Parser {
     let direction: InputDirection = { kind: 'console' };
     let mode: InputMode = 'default';
     if (this.match('OF')) { // ИЗ
-      if (this.match('FILE_GEN')) {
-        direction = { kind: 'file', handle: this.normalizedIdent('имя файла') };
-      } else if (this.match('DZU')) {
+      if (this.match('DZU')) {
         direction = { kind: 'dzu' };
       } else {
-        throw expected('ФАЙЛА или ДЗУ после ИЗ', this.peek());
+        this.match('FILE_GEN'); // optional ФАЙЛА
+        direction = { kind: 'file', handle: this.normalizedIdent('имя файла') };
       }
     }
     if (this.match('TEXTS')) mode = 'texts';
@@ -386,20 +396,26 @@ class Parser {
 
   /**
    * ОТКРЫТЬ путь КАК имя       — open a file at `путь`, label as `имя`
-   * (the optional-path form `ОТКРЫТЬ имя` is not supported)
+   * ОТКРЫТЬ имя                — the file is called `имя`, spelled as in the source
    */
   private parseFileOpen(): Stmt {
     const start = this.eat('OPEN').pos;
+    const first = this.peek();
+    if (isWordToken(first) && this.atStatementEnd(1)) {
+      this.advance();
+      const path: Expr = { kind: 'TextLit', value: first.text, pos: first.pos };
+      return { kind: 'FileOpen', path, handle: normalize(first.text), pos: start };
+    }
     const path = this.parseExpression();
     this.eat('AS', 'КАК');
     const handle = this.normalizedIdent('имя файла');
     return { kind: 'FileOpen', path, handle, pos: start };
   }
 
-  /** ЗАКРЫТЬ имя */
+  /** ЗАКРЫТЬ [имя] — without a name, closes every open file */
   private parseFileClose(): Stmt {
     const start = this.eat('CLOSE').pos;
-    const handle = this.normalizedIdent('имя файла');
+    const handle = this.atStatementEnd() ? null : this.normalizedIdent('имя файла');
     return { kind: 'FileClose', handle, pos: start };
   }
 
@@ -456,7 +472,7 @@ class Parser {
   private exprToLValue(e: Expr): LValue {
     switch (e.kind) {
       case 'Name':  return { kind: 'Name',  segments: e.segments, pos: e.pos };
-      case 'Index': return { kind: 'Index', obj: this.exprToLValue(e.obj), indices: e.indices, pos: e.pos };
+      case 'Index': return { kind: 'Index', obj: this.exprToLValue(e.obj), index: e.index, pos: e.pos };
       case 'Slice': return { kind: 'Slice', obj: this.exprToLValue(e.obj), from: e.from, to: e.to, pos: e.pos };
       case 'Field': return { kind: 'Field', obj: this.exprToLValue(e.obj), field: e.field, pos: e.pos };
       default:
@@ -594,25 +610,21 @@ class Parser {
     }
   }
 
+  /** `[ {выр [: выр]}через, ]` (§11). Each item applies to the result of the one
+   *  before, so `x[i, j]` is `x[i][j]`. Either end of a slice may be omitted. */
   private parseIndexOrSlice(obj: Expr): Expr {
-    if (this.match('COLON')) {
-      // [: to]
-      let to: Expr | null = null;
-      if (!this.at('RBRACK')) to = this.parseExpression();
-      this.eat('RBRACK');
-      return { kind: 'Slice', obj, from: null, to, pos: obj.pos };
-    }
-    const first = this.parseExpression();
-    if (this.match('COLON')) {
-      let to: Expr | null = null;
-      if (!this.at('RBRACK')) to = this.parseExpression();
-      this.eat('RBRACK');
-      return { kind: 'Slice', obj, from: first, to, pos: obj.pos };
-    }
-    const indices: Expr[] = [first];
-    while (this.match('COMMA')) indices.push(this.parseExpression());
+    let result = obj;
+    do {
+      const first = this.at('COLON') ? null : this.parseExpression();
+      if (this.match('COLON')) {
+        const to = this.at('RBRACK', 'COMMA') ? null : this.parseExpression();
+        result = { kind: 'Slice', obj: result, from: first, to, pos: obj.pos };
+      } else {
+        result = { kind: 'Index', obj: result, index: first!, pos: obj.pos };
+      }
+    } while (this.match('COMMA'));
     this.eat('RBRACK');
-    return { kind: 'Index', obj, indices, pos: obj.pos };
+    return result;
   }
 
   // ---- atoms ----

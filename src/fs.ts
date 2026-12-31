@@ -16,6 +16,8 @@ export interface FileSystem {
   open(path: string, handle: string): void;
   /** Flush and release a handle. No-op if not open. */
   close(handle: string): void;
+  /** Flush and release every open handle. */
+  closeAll(): void;
   /** Write text to the open file under `handle`: at the end, or over the
    *  existing text at the cursor once `seek` has been called. */
   writeText(handle: string, s: string): void;
@@ -133,7 +135,6 @@ export abstract class BufferedFileSystem implements FileSystem {
     return s;
   }
 
-  /** Flush and release every open handle (call on process exit). */
   closeAll(): void {
     for (const handle of this.handles.keys()) this.close(handle);
   }

@@ -238,3 +238,37 @@ describe('File cursor', () => {
     expect(r.fs.snapshot().get('f.txt')).toBe('abc!');
   });
 });
+
+describe('Optional parts of file statements', () => {
+  test('ОТКРЫТЬ имя opens the file called that, spelled as written', () => {
+    const r = runWithFs('ОТКРЫТЬ Данные; ВВОД ИЗ ФАЙЛА ДАННЫЕ: А; ? А;', { 'Данные': '42\n', 'ДАННЫЕ': 'не тот' });
+    expect(r.out).toBe('42\n');
+  });
+
+  test('ОТКРЫТЬ путь КАК имя still takes the path from an expression', () => {
+    const r = runWithFs('"a.txt" -> П; ОТКРЫТЬ П КАК Ф; ВВОД ИЗ ФАЙЛА Ф: А; ? А;', { 'a.txt': '1' });
+    expect(r.out).toBe('1\n');
+  });
+
+  test('ОТКРЫТЬ with only a path needs КАК', () => {
+    expect(() => runWithFs('ОТКРЫТЬ "a.txt";')).toThrow('Ожидалось КАК');
+  });
+
+  test('ФАЙЛА is optional in ВВОД ИЗ, with and without a mode', () => {
+    const r = runWithFs(
+      'ОТКРЫТЬ "a.txt" КАК Ф; ВВОД ИЗ Ф: А; ВВОД ИЗ Ф ТЕКСТОВ: Б; ВВОД ИЗ Ф ДАННЫХ: В; ? А, "|", Б, "|", В;',
+      { 'a.txt': '1\nдва слова\n3\n' },
+    );
+    expect(r.out).toBe('1|два слова|3\n');
+  });
+
+  test('ЗАКРЫТЬ without a name closes every open file, also before ВСЕ', () => {
+    const r = runWithFs(`
+      ОТКРЫТЬ "a" КАК А; ОТКРЫТЬ "b" КАК Б;
+      ВЫВОД В А: "1"; ВЫВОД В Б: "2";
+      ЕСЛИ 1 = 1 ТО ЗАКРЫТЬ ВСЕ;
+    `);
+    expect([...r.fs.snapshot()]).toEqual([['a', '1\n'], ['b', '2\n']]);
+    expect(() => runWithFs('ОТКРЫТЬ "a" КАК А; ЗАКРЫТЬ; ВЫВОД В А: 1;')).toThrow('не открыт');
+  });
+});

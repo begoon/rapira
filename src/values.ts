@@ -225,22 +225,18 @@ export function arithmetic(op: 'add' | 'sub' | 'mul' | 'div' | 'pow', a: RValue,
 }
 
 /** 1-based indexing into tuple/text. */
-export function indexValue(obj: RValue, indices: RValue[], pos: Pos): RValue {
-  let cur = obj;
-  for (const idx of indices) {
-    if (idx.kind !== 'int') throw new RuntimeError(`Индекс должен быть целым`, pos);
-    const i = Number(idx.value);
-    if (cur.kind === 'tuple') {
-      if (i < 1 || i > cur.items.length) throw new RuntimeError(`Индекс ${i} вне диапазона 1..${cur.items.length}`, pos);
-      cur = cur.items[i - 1]!;
-    } else if (cur.kind === 'text') {
-      if (i < 1 || i > cur.value.length) throw new RuntimeError(`Индекс ${i} вне диапазона 1..${cur.value.length}`, pos);
-      cur = rText(cur.value[i - 1]!);
-    } else {
-      throw new RuntimeError(`Индексирование требует кортеж или текст`, pos);
-    }
+export function indexValue(obj: RValue, index: RValue, pos: Pos): RValue {
+  if (index.kind !== 'int') throw new RuntimeError('Индекс должен быть целым', pos);
+  const i = Number(index.value);
+  if (obj.kind === 'tuple') {
+    if (i < 1 || i > obj.items.length) throw new RuntimeError(`Индекс ${i} вне диапазона 1..${obj.items.length}`, pos);
+    return obj.items[i - 1]!;
   }
-  return cur;
+  if (obj.kind === 'text') {
+    if (i < 1 || i > obj.value.length) throw new RuntimeError(`Индекс ${i} вне диапазона 1..${obj.value.length}`, pos);
+    return rText(obj.value[i - 1]!);
+  }
+  throw new RuntimeError(`Индексирование требует кортеж или текст (получено: ${typeName(obj)})`, pos);
 }
 
 /** Slice [a:b] inclusive on tuple/text. `from`/`to` are 1-based; nulls default to 1 / length. */
@@ -261,9 +257,7 @@ export function sliceValue(obj: RValue, from: number | null, to: number | null, 
 }
 
 /** Replace items in a tuple/text by index for assignment targets. */
-export function withIndexAssigned(obj: RValue, indices: RValue[], value: RValue, pos: Pos): RValue {
-  if (indices.length !== 1) throw new RuntimeError('Поддерживается только одномерное индексное присваивание', pos);
-  const idx = indices[0]!;
+export function withIndexAssigned(obj: RValue, idx: RValue, value: RValue, pos: Pos): RValue {
   if (idx.kind !== 'int') throw new RuntimeError('Индекс должен быть целым', pos);
   const i = Number(idx.value);
   if (obj.kind === 'tuple') {

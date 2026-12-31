@@ -389,3 +389,51 @@ describe('end of input', () => {
     expect(run('ВВОД: А; ? А;', ['', '  ', '7']).out).toBe('7\n');
   });
 });
+
+describe('several indices in one pair of brackets', () => {
+  const T = '<<1, 2>, <3, 4>> -> Т; ';
+
+  test('assign to an element of a nested tuple', () => {
+    expect(run(T + '9 -> Т[1, 2]; Т[2, 1] := 8; ? Т;').out).toBe('<<1, 9>, <8, 4>>\n');
+  });
+
+  test('assign through text, slices and fields', () => {
+    expect(run('<"кот", "пёс"> -> Т; "и" -> Т[1, 2]; ? Т;').out).toBe('<кит, пёс>\n');
+    expect(run('<<1, 2, 3>, <4>> -> Т; <7, 8> -> Т[1, 2:3]; ? Т;').out).toBe('<<1, 7, 8>, <4>>\n');
+    expect(run('<<¤ А: <1, 2> ¤>> -> Т; 5 -> Т[1].А[2]; ? Т[1].А;').out).toBe('<1, 5>\n');
+  });
+
+  test('indices and slices can be mixed when reading', () => {
+    expect(run(T + '? Т[2, 1]; ? Т[2, :1]; ? Т[2:, 1]; ? Т[1:2, 2, 1];').out).toBe('3\n<3>\n<3, 4>\n3\n');
+  });
+
+  test('work as input targets and output arguments', () => {
+    expect(run(T + 'ВВОД: Т[1, 1]; ? Т;', ['7']).out).toBe('<<7, 2>, <3, 4>>\n');
+    expect(run('ПРОЦ УДВ(<=>А); А * 2 -> А КНЦ; ' + T + 'УДВ(Т[2, 2]); ? Т;').out).toBe('<<1, 2>, <3, 8>>\n');
+  });
+});
+
+describe('index expressions in a target are evaluated once', () => {
+  const NEXT = '0 -> Н; ФУНК СЛЕД; Н + 1 -> Н РЕЗ: Н КНЦ; <<1, 1>, <2, 2>, <3, 3>> -> Т; ';
+
+  test('in an assignment', () => {
+    expect(run(NEXT + '9 -> Т[СЛЕД(), 2]; ? Т, Н;').out).toBe('<<1, 9>, <2, 2>, <3, 3>>1\n');
+  });
+
+  test('for in-out and output parameters, at the call', () => {
+    expect(run(NEXT + 'ПРОЦ П(<=>А); А + <0> -> А КНЦ; П(Т[СЛЕД()]); ? Т, Н;').out)
+      .toBe('<<1, 1, 0>, <2, 2>, <3, 3>>1\n');
+    // The body changes И, but the result still goes to the element named in the call.
+    expect(run('<1, 2> -> Т; 1 -> И; ПРОЦ П(А=>); 2 -> И; 9 -> А КНЦ; П(Т[И]); ? Т;').out).toBe('<9, 2>\n');
+  });
+});
+
+describe('language directives', () => {
+  test('РОБИК and РАПИРА are accepted without effect', () => {
+    expect(run('РОБИК; ? 1; РАПИРА; ? 2; РОБИК').out).toBe('1\n2\n');
+  });
+
+  test('the words are still usable as names', () => {
+    expect(run('5 -> РАПИРА; ? РАПИРА; РАПИРА + 1 -> РОБИК; ? РОБИК;').out).toBe('5\n6\n');
+  });
+});

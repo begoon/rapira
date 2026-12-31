@@ -136,6 +136,54 @@ function tooDeep(pos: Pos): RuntimeError {
   return new RuntimeError('Слишком глубокая рекурсия', pos);
 }
 
+// ---- Assignable places ----
+
+type Step =
+  | { kind: 'index'; index: RValue; pos: Pos }
+  | { kind: 'slice'; from: number | null; to: number | null; pos: Pos }
+  | { kind: 'field'; field: string; pos: Pos };
+
+/** An assignment target with its indices already evaluated. */
+interface Place { name: string; steps: Step[] }
+
+function readStep(obj: RValue, step: Step): RValue {
+  switch (step.kind) {
+    case 'index': return indexValue(obj, step.index, step.pos);
+    case 'slice': return sliceValue(obj, step.from, step.to, step.pos);
+    case 'field':
+      if (obj.kind !== 'record') {
+        throw new RuntimeError(`.${step.field} требует запись (получено: ${typeName(obj)})`, step.pos);
+      }
+      return obj.fields.get(step.field) ?? EMPTY;
+  }
+}
+
+function writeStep(obj: RValue, step: Step, value: RValue): RValue {
+  switch (step.kind) {
+    case 'index': return withIndexAssigned(obj, step.index, value, step.pos);
+    case 'slice': return withSliceAssigned(obj, step.from, step.to, value, step.pos);
+    case 'field': return withFieldAssigned(obj, step.field, value, step.pos);
+  }
+}
+
+function readPlace(place: Place, env: Env): RValue {
+  return place.steps.reduce(readStep, env.get(place.name));
+}
+
+/** Values are immutable, so rebuild the enclosing ones from the inside out. */
+function writePlace(place: Place, value: RValue, env: Env): void {
+  const { name, steps } = place;
+  const enclosing: RValue[] = [];
+  let cur = env.get(name);
+  steps.forEach((step, i) => {
+    enclosing.push(cur);
+    if (i < steps.length - 1) cur = readStep(cur, step);
+  });
+  let next = value;
+  for (let i = steps.length - 1; i >= 0; i--) next = writeStep(enclosing[i]!, steps[i]!, next);
+  env.set(name, next);
+}
+
 // ---- Interpreter ----
 
 export class Interpreter {
@@ -252,7 +300,7 @@ export class Interpreter {
       case 'Run':   return;                                  // ПУСК is a debugger command
       case 'Exit':  throw EXIT;
       case 'Assign':
-        this.evalAssign(s.target, this.evalExpr(s.value, env), env, s.pos);
+        this.evalAssign(s.target, this.evalExpr(s.value, env), env);
         return;
       case 'ProcCall':
         this.callProcStatement(s.callee, s.args, env, s.pos);
@@ -317,7 +365,7 @@ export class Interpreter {
       }
       case 'FileClose': {
         const fs = this.requireFs(s.pos);
-        this.fileOp('ЗАКРЫТЬ', s.pos, () => fs.close(s.handle));
+        this.fileOp('ЗАКРЫТЬ', s.pos, () => s.handle === null ? fs.closeAll() : fs.close(s.handle));
         return;
       }
       case 'FilePosition': {
@@ -447,7 +495,7 @@ export class Interpreter {
     };
 
     if (s.mode === 'texts') {
-      for (const t of s.targets) this.evalAssign(t, rText(readLine() ?? ''), env, s.pos);
+      for (const t of s.targets) this.evalAssign(t, rText(readLine() ?? ''), env);
       return;
     }
     let tokens: string[] = [];
@@ -467,7 +515,7 @@ export class Interpreter {
       else if (/^-?\d+(\.\d+)?([eEЕе][+-]?\d+)?$/.test(tok)) {
         v = rReal(parseFloat(tok.replace(/[Ее]/g, 'e')));
       } else                                    v = rText(tok);
-      this.evalAssign(t, v, env, s.pos);
+      this.evalAssign(t, v, env);
     }
   }
 
@@ -479,62 +527,34 @@ export class Interpreter {
 
   // -------- assignment to LValue --------
 
-  private evalAssign(target: LValue, value: RValue, env: Env, pos: Pos): void {
-    switch (target.kind) {
-      case 'Name': {
-        if (target.segments.length !== 1) {
-          throw new RuntimeError(`Составные имена пока не поддерживаются в присваивании: ${target.segments.join("'")}`, pos);
-        }
-        env.set(target.segments[0]!, value);
-        return;
+  /** Evaluate a target's indices, once: an index with side effects must select
+   *  the same element when the enclosing tuple is read and when it is written. */
+  private resolve(target: LValue, env: Env): Place {
+    if (target.kind === 'Name') {
+      if (target.segments.length !== 1) {
+        throw new RuntimeError(`Составные имена пока не поддерживаются в присваивании: ${target.segments.join("'")}`, target.pos);
       }
-      case 'Index': {
-        const cur = this.lvalueRead(target.obj, env);
-        const idxs = target.indices.map((e) => this.evalExpr(e, env));
-        this.lvalueWrite(target.obj, withIndexAssigned(cur, idxs, value, target.pos), env, pos);
-        return;
-      }
-      case 'Slice': {
-        const cur = this.lvalueRead(target.obj, env);
-        const a = target.from ? this.toIntOrNull(this.evalExpr(target.from, env)) : null;
-        const b = target.to   ? this.toIntOrNull(this.evalExpr(target.to,   env)) : null;
-        this.lvalueWrite(target.obj, withSliceAssigned(cur, a, b, value, target.pos), env, pos);
-        return;
-      }
-      case 'Field': {
-        const cur = this.lvalueRead(target.obj, env);
-        this.lvalueWrite(target.obj, withFieldAssigned(cur, target.field, value, target.pos), env, pos);
-        return;
-      }
+      return { name: target.segments[0]!, steps: [] };
     }
+    const { name, steps } = this.resolve(target.obj, env);
+    const { pos } = target;
+    switch (target.kind) {
+      case 'Index': steps.push({ kind: 'index', index: this.evalExpr(target.index, env), pos }); break;
+      case 'Slice': steps.push({ kind: 'slice', ...this.evalBounds(target, env), pos }); break;
+      case 'Field': steps.push({ kind: 'field', field: target.field, pos }); break;
+    }
+    return { name, steps };
   }
 
-  private lvalueRead(target: LValue, env: Env): RValue {
-    switch (target.kind) {
-      case 'Name':  return env.get(target.segments[0]!);
-      case 'Index': {
-        const obj = this.lvalueRead(target.obj, env);
-        return indexValue(obj, target.indices.map((e) => this.evalExpr(e, env)), target.pos);
-      }
-      case 'Slice': {
-        const obj = this.lvalueRead(target.obj, env);
-        const a = target.from ? this.toIntOrNull(this.evalExpr(target.from, env)) : null;
-        const b = target.to   ? this.toIntOrNull(this.evalExpr(target.to,   env)) : null;
-        return sliceValue(obj, a, b, target.pos);
-      }
-      case 'Field': {
-        const obj = this.lvalueRead(target.obj, env);
-        if (obj.kind !== 'record') {
-          throw new RuntimeError(`.${target.field} требует запись (получено: ${typeName(obj)})`, target.pos);
-        }
-        return obj.fields.get(target.field) ?? EMPTY;
-      }
-    }
+  private evalBounds(slice: { from: Expr | null; to: Expr | null }, env: Env): { from: number | null; to: number | null } {
+    return {
+      from: slice.from ? this.toIntOrNull(this.evalExpr(slice.from, env)) : null,
+      to:   slice.to   ? this.toIntOrNull(this.evalExpr(slice.to,   env)) : null,
+    };
   }
 
-  private lvalueWrite(target: LValue, value: RValue, env: Env, pos: Pos): void {
-    // Same shape as evalAssign but for nested writes after rewrap.
-    this.evalAssign(target, value, env, pos);
+  private evalAssign(target: LValue, value: RValue, env: Env): void {
+    writePlace(this.resolve(target, env), value, env);
   }
 
   // -------- expressions --------
@@ -559,16 +579,11 @@ export class Interpreter {
         return env.get(e.segments[0]!);
       case 'UnOp':  return this.evalUnary(e.op, this.evalExpr(e.operand, env), e.pos);
       case 'BinOp': return this.evalBinary(e.op, e.left, e.right, env, e.pos);
-      case 'Index': {
-        const obj = this.evalExpr(e.obj, env);
-        const idxs = e.indices.map((x) => this.evalExpr(x, env));
-        return indexValue(obj, idxs, e.pos);
-      }
+      case 'Index': return indexValue(this.evalExpr(e.obj, env), this.evalExpr(e.index, env), e.pos);
       case 'Slice': {
         const obj = this.evalExpr(e.obj, env);
-        const a = e.from ? this.toIntOrNull(this.evalExpr(e.from, env)) : null;
-        const b = e.to   ? this.toIntOrNull(this.evalExpr(e.to,   env)) : null;
-        return sliceValue(obj, a, b, e.pos);
+        const { from, to } = this.evalBounds(e, env);
+        return sliceValue(obj, from, to, e.pos);
       }
       case 'Field': {
         const obj = this.evalExpr(e.obj, env);
@@ -756,19 +771,18 @@ export class Interpreter {
     }
     const local = new Env(this.global);
     // Bind each parameter according to its mode.
-    const inoutBindings: { param: Param; argExpr: Expr }[] = [];
+    const outputs: { param: Param; place: Place }[] = [];
     def.params.forEach((p, i) => {
       const argExpr = argsE[i]!;
       if (p.mode === 'in') {
         local.declare(p.name, this.evalExpr(argExpr, callerEnv));
       } else if (p.mode === 'out') {
         local.declare(p.name, EMPTY);
-        inoutBindings.push({ param: p, argExpr });
+        outputs.push({ param: p, place: this.resolve(this.exprToLValue(argExpr), callerEnv) });
       } else { // inout
-        const lv = this.exprToLValue(argExpr);
-        const initial = this.lvalueRead(lv, callerEnv);
-        local.declare(p.name, initial);
-        inoutBindings.push({ param: p, argExpr });
+        const place = this.resolve(this.exprToLValue(argExpr), callerEnv);
+        local.declare(p.name, readPlace(place, callerEnv));
+        outputs.push({ param: p, place });
       }
     });
     for (const n of def.locals) local.declare(n, EMPTY);
@@ -779,17 +793,14 @@ export class Interpreter {
       throw isStackOverflow(e) ? tooDeep(pos) : e;
     }
 
-    // Write back out / inout parameters to caller-side lvalues.
-    for (const { param, argExpr } of inoutBindings) {
-      const lv = this.exprToLValue(argExpr);
-      this.evalAssign(lv, local.get(param.name), callerEnv, argExpr.pos);
-    }
+    // Write back out / inout parameters to the places resolved at the call.
+    for (const { param, place } of outputs) writePlace(place, local.get(param.name), callerEnv);
   }
 
   private exprToLValue(e: Expr): LValue {
     switch (e.kind) {
       case 'Name':  return { kind: 'Name',  segments: e.segments, pos: e.pos };
-      case 'Index': return { kind: 'Index', obj: this.exprToLValue(e.obj), indices: e.indices, pos: e.pos };
+      case 'Index': return { kind: 'Index', obj: this.exprToLValue(e.obj), index: e.index, pos: e.pos };
       case 'Slice': return { kind: 'Slice', obj: this.exprToLValue(e.obj), from: e.from, to: e.to, pos: e.pos };
       case 'Field': return { kind: 'Field', obj: this.exprToLValue(e.obj), field: e.field, pos: e.pos };
       default: throw new RuntimeError('Выходному или возвратному параметру нужно имя, элемент, вырезка или поле, а не выражение', e.pos);

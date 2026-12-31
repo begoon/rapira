@@ -18,7 +18,7 @@ export type Expr =
   | { kind: 'TupleLit'; items: Expr[]; pos: Pos }                               // <a, b, c>
   | { kind: 'SetLit';   items: Expr[]; pos: Pos }                               // <* a, b, c *>
   | { kind: 'RecordLit'; fields: { name: string; value: Expr }[]; pos: Pos }    // <¤ name: v, ... ¤>
-  | { kind: 'Index';    obj: Expr; indices: Expr[]; pos: Pos }                  // x[i, j, ...]
+  | { kind: 'Index';    obj: Expr; index: Expr; pos: Pos }                      // x[i]; x[i, j] parses as x[i][j]
   | { kind: 'Slice';    obj: Expr; from: Expr | null; to: Expr | null; pos: Pos }
   | { kind: 'Field';    obj: Expr; field: string; pos: Pos }                    // x.field
   | { kind: 'Call';     callee: Expr; args: Expr[]; pos: Pos }                  // x(a, b, ...)
@@ -28,7 +28,7 @@ export type Expr =
 /** LValue = subset of Expr usable as assignment target / inout slot. */
 export type LValue =
   | { kind: 'Name';  segments: string[]; pos: Pos }
-  | { kind: 'Index'; obj: LValue; indices: Expr[]; pos: Pos }
+  | { kind: 'Index'; obj: LValue; index: Expr; pos: Pos }
   | { kind: 'Slice'; obj: LValue; from: Expr | null; to: Expr | null; pos: Pos }
   | { kind: 'Field'; obj: LValue; field: string; pos: Pos };
 
@@ -87,7 +87,7 @@ export type Stmt =
   | { kind: 'Run';    pos: Pos }   // ПУСК
   | { kind: 'Empty';  pos: Pos }
   | { kind: 'FileOpen';     path: Expr; handle: string; pos: Pos }
-  | { kind: 'FileClose';    handle: string; pos: Pos }
+  | { kind: 'FileClose';    handle: string | null; pos: Pos }   // null: every open file
   | { kind: 'FilePosition'; handle: string; value: Expr; pos: Pos }
   | ProcDef
   | FuncDef;
