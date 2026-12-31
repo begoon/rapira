@@ -52,6 +52,8 @@ app.innerHTML = `
         <button id="share-button" type="button" title="Скопировать ссылку на программу и её данные">Поделиться</button>
       </span>
       <span id="status" class="status" role="status">готов</span>
+      <a href="./docs/">Документация</a>
+      <a href="./en/docs/" lang="en" hreflang="en">Docs in English</a>
       <label for="theme-select">Тема:</label>
       <select id="theme-select" aria-label="Тема оформления">
         <option value="light">светлая</option>

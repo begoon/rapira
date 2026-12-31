@@ -1,27 +1,4 @@
-/* ----- theme tokens ----- */
-:root,
-:root[data-theme='light'] {
-  --bg:     #fafafa;
-  --panel:  #f0f0f0;
-  --border: #d4d4d4;
-  --fg:     #1a1a1a;
-  --muted:  #6e6e6e;
-  --accent: #b8860b;
-  --error:  #c0392b;
-  --canvas-bg: #ffffff;
-  color-scheme: light;
-}
-:root[data-theme='dark'] {
-  --bg:     #1d1f21;
-  --panel:  #2a2d31;
-  --border: #3c4046;
-  --fg:     #e7e9ec;
-  --muted:  #9aa0a6;
-  --accent: #f0b342;
-  --error:  #ff6b6b;
-  --canvas-bg: #ffffff;
-  color-scheme: dark;
-}
+@import './theme.css';
 
 * { box-sizing: border-box; }
 
@@ -74,6 +51,7 @@ body {
 .header button:disabled { color: var(--muted); opacity: 0.6; cursor: default; }
 #example-select { max-width: 260px; }
 .header .status { min-width: 0; }
+.header a { color: var(--link); font-size: 12px; }
 .run-controls { display: flex; gap: 6px; }
 
 .pane { background: var(--bg); overflow: hidden; display: flex; flex-direction: column; }

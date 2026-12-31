@@ -49,8 +49,11 @@ cli/                     Node-backed host: stdin/stdout, NodeFileSystem, SVG ren
                          for npm publish (`npx rapira FILE.rap`)
 web/                     vanilla DOM + CodeMirror 6 playground
   worker.ts              interpreter in a Web Worker (sync sleep via Atomics.wait)
+  docs/                  guide.ru.md / guide.en.md — the getting-started pages of the site
+  docs.css, theme.css    docs page styles; colour tokens shared with the playground
   lib/                   renderer.ts (canvas), rapira-mode.ts (CodeMirror language + light/dark highlight)
 
+scripts/docs-build.ts    Markdown → docs pages (guides, SPEC.md, SPEC.ru.md, RAPIRA.md)
 scripts/web-build.ts     Bun-only build driver (replaces Vite). Also copies tests/snippets/ → docs/examples/
 
 tests/
@@ -61,6 +64,7 @@ examples/                .rap files for the CLI; not the same as tests/snippets/
 
 RAPIRA.md                the 1985 spec
 SPEC.md                  this implementation's contract
+SPEC.ru.md               the same in Russian; change both together
 ```
 
 ## Gotchas
@@ -128,6 +132,12 @@ Most tests use the `run(src, input?)` convenience in `src/interpreter.ts`; tests
 - Share links (`web/lib/share.ts`) carry `[program, input]` as deflated JSON in the URL fragment, `#p=…`. Links people have saved depend on this format, so a change needs a new prefix.
 - Input lines come from the textarea up front. Blocking for typed input mid-run would need memory shared with the page, hence the same unavailable headers.
 
+### Docs pages
+
+- `scripts/docs-build.ts` renders `/docs/` (Russian) and `/en/docs/` (English) with `Bun.markdown`; `PAGES` maps sources to URLs. All links are relative, so the site works at a domain root and under `/rapira/`.
+- A `rapira-run` fence is executed during the build: its output or drawing is put on the page with a link that opens the program in the playground (a share link, `web/lib/share.ts`). `rapira-input` gives input to the next one. A failing example fails the build.
+- The two guides must contain the same programs; `tests/docs.test.ts` checks this, and that `SPEC.md` and `SPEC.ru.md` have the same outline.
+
 ## Adding a new built-in
 
 Host-free natives (math, predicates, sequence ops) go in `defineNativeFns` at the top of `interpreter.ts`. Host-coupled natives (file ops, sleep, prompt, sound) go in `Interpreter.registerHostNatives()` so they close over `this.host`. Always:
@@ -135,7 +145,7 @@ Host-free natives (math, predicates, sequence ops) go in `defineNativeFns` at th
 1. Check argument types explicitly with a `RuntimeError` for mismatches.
 2. Use the spec's name as the canonical form. Add a Latin alias only if the spec itself uses Latin (e.g. `ABS` and `SQRT` per Appendix 3).
 3. Add at least one test in `tests/builtins.test.ts` or `tests/fs.test.ts`.
-4. Update `SPEC.md`'s built-ins table.
+4. Update the built-ins table in `SPEC.md` and `SPEC.ru.md`.
 
 ## Adding new syntax
 

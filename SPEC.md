@@ -1,5 +1,7 @@
 # Rapira — Language Specification (vanilla Agat dialect)
 
+[По-русски](./SPEC.ru.md)
+
 This document specifies the **vanilla 1985 Agat dialect** of Rapira (Рапира), as implemented in this project. The reference is:
 
 - **Primary source**: Л. С. Бараз, Е. В. Боровиков, Н. Г. Глаголева, П. А. Земцов, Е. В. Налимов, В. А. Цикоза. *Язык программирования Рапира*, описание языка, реализация А1.3 (1985). Re-hosted in the Agat archive: <https://agatcomp.ru/agat/Software/Other/ebooks-IKP-KPON/IKP/800.9/rapira/docs/RAPIRAopisanie_jazyka.shtml>.
@@ -9,7 +11,7 @@ We do **not** track the modern *Rapture* dialect; we implement the original Sovi
 
 ## Sole concession to modernity
 
-The 1985 spec only accepts `->` for assignment (expression-to-name). This implementation **also** accepts `:=` as a synonym, per the user's explicit request — both forms desugar to the same AST. Everything else is vanilla.
+The 1985 spec only accepts `->` for assignment (expression-to-name). This implementation **also** accepts `:=` in the usual modern order (`name := expression`); both forms desugar to the same AST. A few built-ins are also ours; they are marked as additions below.
 
 ## Lexical structure
 
@@ -97,7 +99,7 @@ There is no separate boolean type per the spec; comparisons yield empty-or-tuple
 
 ```rapira
 expr -> qualified_name ;
-expr := qualified_name ;        (* our addition *)
+qualified_name := expr ;        (* our addition *)
 ```
 
 Targets may be qualified: `Х`, `К[2]`, `К[5:6]` (slice), `АНКЕТА.ФАМ` (field).
@@ -151,7 +153,7 @@ Targets may be qualified: `Х`, `К[2]`, `К[5:6]` (slice), `АНКЕТА.ФАМ
 
 `БПС` ("без перевода строки") suppresses the trailing newline.
 
-Direction (file/printer/screen) is parsed but defers to plain stdout in MVP.
+`НА ЭКРАН` and `НА БУМАГУ` both write to standard output. For files, see *File I/O* below.
 
 ### Input (§31)
 
@@ -268,11 +270,14 @@ In addition to operators, the following are reserved (case-insensitive):
 | `АБС(Х)`  | `ABS`                | absolute value (spec lists Latin `ABS` in App. 3) |
 | `ЦЕЛЧ(Х)` |                      | integer part (truncation)            |
 | `SQRT(Х)` | `КОР`                | square root                          |
+| `SIN(Х)`, `COS(Х)` |             | sine and cosine, argument in radians (our addition) |
+| `LN(Х)`   |                      | natural logarithm (our addition)     |
 | `ДСЧ()`   |                      | random real in [0; 1)                |
 | `КОД(Л)`  |                      | char code of single-character text   |
 | `АЛФ(N)`  |                      | character for code                   |
 | `ФТЕКСТ(N, Л)` |                 | text of length N filled with char Л |
 | `ФКОРТ(N, П)`  |                 | tuple of N copies of П               |
+| `ВИД(Х)`       |                 | name of the value's kind, as text (our addition) |
 | `КФ(Ф)`        |                 | end-of-file check, returns `"Д"` / `"Н"` |
 | `ЧТФ(Ф, N)`    |                 | next N characters from file as text   |
 | `ПОЗИЦИЯ_В(имя)` |               | current 1-based file position (our addition) |
@@ -340,16 +345,18 @@ The interpreter core never imports a drawing surface. Each graphics procedure em
 
 ```ts
 type GfxEvent =
-  | { kind: 'clear' }
-  | { kind: 'color', index: number }     // ЦВЕТ index
-  | { kind: 'window', x1: number, y1: number, x2: number, y2: number }
-  | { kind: 'origin', x: number, y: number }
-  | { kind: 'scale',  sx: number, sy: number }
-  | { kind: 'cursor', x: number, y: number }
-  | { kind: 'point',  x: number, y: number }
-  | { kind: 'line',   x1: number, y1: number, x2: number, y2: number }
-  | { kind: 'rect',   x1: number, y1: number, x2: number, y2: number }
-  | { kind: 'fill',   x: number, y: number };
+  | { type: 'clear' }
+  | { type: 'color', index: number }     // ЦВЕТ index
+  | { type: 'window', x1: number, y1: number, x2: number, y2: number }
+  | { type: 'origin', x: number, y: number }
+  | { type: 'scale',  sx: number, sy: number }
+  | { type: 'cursor', x: number, y: number }
+  | { type: 'point',  x: number, y: number }
+  | { type: 'line',   x1: number, y1: number, x2: number, y2: number }
+  | { type: 'rect',   x1: number, y1: number, x2: number, y2: number }
+  | { type: 'fill',   x: number, y: number }
+  | { type: 'beep' }                     // ЗВОН
+  | { type: 'tone',   freqHz: number, durationMs: number };  // ЗВУК
 ```
 
 Hosts (CLI → SVG; web → `<canvas>`) consume the stream. The Agat colour palette (16 indexed colours of Агат-9 in high-resolution mode) is mapped to RGB in the host.

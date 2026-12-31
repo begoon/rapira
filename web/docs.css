@@ -1,0 +1,98 @@
+@import './theme.css';
+
+:root {
+  --keyword: #6b21a8; --comment: #6b7280; --string: #0f766e; --number: #b45309; --operator: #1d4ed8;
+  --mono: ui-monospace, "SF Mono", "Cascadia Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+}
+:root[data-theme='dark'] {
+  --keyword: #c678dd; --comment: #8b93a1; --string: #98c379; --number: #d19a66; --operator: #56b6c2;
+}
+
+* { box-sizing: border-box; }
+html { scroll-padding-top: 60px; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+a { color: var(--link); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.site-header {
+  position: sticky; top: 0; z-index: 1;
+  display: flex; align-items: center; gap: 20px;
+  padding: 8px 20px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+  font: 13px/1.6 var(--mono);
+}
+.brand { font-weight: 600; text-decoration: none; }
+.site-header nav { display: flex; flex-wrap: wrap; gap: 4px 16px; flex: 1; }
+.site-header button {
+  background: var(--bg); color: var(--fg);
+  border: 1px solid var(--border); border-radius: 3px;
+  font: inherit; padding: 2px 9px; cursor: pointer;
+}
+
+.columns {
+  display: grid; grid-template-columns: 230px minmax(0, 760px);
+  gap: 48px; justify-content: center;
+  padding: 28px 20px 80px;
+}
+aside {
+  position: sticky; top: 64px; align-self: start;
+  max-height: calc(100vh - 80px); overflow-y: auto;
+  font-size: 14px; line-height: 1.4;
+}
+aside ul { list-style: none; margin: 0; padding: 0; }
+aside li { margin: 7px 0; }
+aside a { color: var(--fg); text-decoration: none; }
+aside a:hover { color: var(--link); text-decoration: underline; }
+aside a[aria-current] { color: var(--link); font-weight: 600; }
+aside .pages { padding-bottom: 12px; margin-bottom: 12px; border-bottom: 1px solid var(--border); }
+aside summary { color: var(--muted); font-size: 13px; cursor: pointer; }
+
+main { min-width: 0; overflow-wrap: break-word; }
+h1, h2, h3 { line-height: 1.25; text-wrap: balance; }
+h1 { font-size: 30px; margin: 0 0 20px; }
+h2 { font-size: 23px; margin: 48px 0 12px; }
+h3 { font-size: 18px; margin: 30px 0 8px; }
+blockquote { margin: 16px 0; padding-left: 16px; border-left: 3px solid var(--border); color: var(--muted); }
+hr { border: 0; border-top: 1px solid var(--border); margin: 40px 0; }
+
+code { font-family: var(--mono); font-size: 0.875em; }
+:not(pre) > code { background: var(--panel); padding: 1px 4px; border-radius: 3px; }
+pre {
+  margin: 14px 0; padding: 12px 14px; overflow-x: auto;
+  background: var(--panel); border: 1px solid var(--border); border-radius: 4px;
+  font: 14px/1.5 var(--mono);
+}
+pre code { font-size: inherit; }
+
+.table { overflow-x: auto; margin: 16px 0; }
+table { border-collapse: collapse; font-size: 15px; }
+th, td { padding: 6px 12px 6px 0; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+th { font-weight: 600; }
+td code { overflow-wrap: normal; }
+
+.example { margin: 18px 0; border: 1px solid var(--border); border-radius: 4px; overflow: hidden; }
+.example pre { margin: 0; border: 0; border-radius: 0; background: none; }
+.example pre.code { background: var(--panel); }
+.example .label { padding: 7px 14px 0; border-top: 1px solid var(--border); color: var(--muted); font: 12px/1.4 var(--mono); }
+.example .label + pre { padding-top: 4px; }
+.example .drawing { border-top: 1px solid var(--border); background: var(--canvas-bg); text-align: center; line-height: 0; }
+.example .drawing svg { max-width: 100%; height: auto; }
+.example .open { display: block; padding: 8px 14px; border-top: 1px solid var(--border); font: 13px/1.4 var(--mono); }
+
+.tok-keyword { color: var(--keyword); font-weight: 600; }
+.tok-comment { color: var(--comment); font-style: italic; }
+.tok-string { color: var(--string); }
+.tok-number { color: var(--number); }
+.tok-operator { color: var(--operator); }
+
+@media (max-width: 860px) {
+  .columns { grid-template-columns: minmax(0, 1fr); gap: 24px; padding-top: 16px; }
+  aside { position: static; max-height: none; }
+  h1 { font-size: 26px; }
+}

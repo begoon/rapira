@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /**
- * Bun-only build + dev server for the web playground.
+ * Bun-only build + dev server for the site: the playground and the docs pages.
  *
  *   bun run scripts/web-build.ts            one-shot production build
  *   bun run scripts/web-build.ts --dev      build + watch + serve on :10000
@@ -14,6 +14,7 @@
 
 import { watch, rmSync, mkdirSync, readdirSync, copyFileSync, readFileSync, writeFileSync, closeSync, openSync } from 'node:fs';
 import { basename, join } from 'node:path';
+import { buildDocs } from './docs-build.ts';
 
 const OUTDIR = 'docs';
 const SNIPPETS_DIR = 'tests/snippets';
@@ -56,15 +57,21 @@ async function build(): Promise<boolean> {
     sourcemap: isDev ? 'linked' : 'none',
     naming: { entry: 'worker.js', chunk: 'worker-[hash].[ext]', asset: '[name].[ext]' },
   });
-  const [r1, r2] = await Promise.all([htmlBuild, workerBuild]);
+  const docsCssBuild = Bun.build({
+    entrypoints: ['web/docs.css'],
+    outdir: OUTDIR,
+    minify: !isDev,
+    naming: '[name].[ext]',
+  });
+  const [r1, r2, r3] = await Promise.all([htmlBuild, workerBuild, docsCssBuild]);
 
-  for (const r of [r1, r2]) {
+  for (const r of [r1, r2, r3]) {
     for (const log of r.logs) {
       if (log.level === 'error')        console.error(`error: ${log.message}`);
       else if (log.level === 'warning') console.warn (`warn:  ${log.message}`);
     }
   }
-  if (!r1.success || !r2.success) {
+  if (!r1.success || !r2.success || !r3.success) {
     console.error('build failed');
     return false;
   }
@@ -87,8 +94,10 @@ async function build(): Promise<boolean> {
   }
   writeFileSync(join(examplesOut, 'index.json'), JSON.stringify(index, null, 2));
 
+  await buildDocs(OUTDIR);
+
   const ms = Math.round(performance.now() - start);
-  console.log(`built ${r1.outputs.length + r2.outputs.length} bundle files, ${snippets.length} examples → ${OUTDIR}/ in ${ms} ms`);
+  console.log(`built ${r1.outputs.length + r2.outputs.length + r3.outputs.length} bundle files, ${snippets.length} examples → ${OUTDIR}/ in ${ms} ms`);
   return true;
 }
 
@@ -109,7 +118,7 @@ if (isDev) {
     development: true,
     async fetch(req): Promise<Response> {
       const url = new URL(req.url);
-      const pathname = url.pathname === '/' ? '/index.html' : url.pathname;
+      const pathname = url.pathname.endsWith('/') ? `${url.pathname}index.html` : url.pathname;
       const file = Bun.file(`${OUTDIR}${pathname}`);
       if (await file.exists()) return new Response(file);
       return new Response('Not found', { status: 404 });
@@ -126,7 +135,7 @@ if (isDev) {
     rebuilding = false;
     if (pending) { pending = false; await onChange(); }
   };
-  for (const dir of ['web', 'src']) {
-    watch(dir, { recursive: true }, () => { void onChange(); });
+  for (const path of ['web', 'src', 'SPEC.md', 'SPEC.ru.md', 'RAPIRA.md']) {
+    watch(path, { recursive: true }, () => { void onChange(); });
   }
 }

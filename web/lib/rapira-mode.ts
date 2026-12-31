@@ -117,7 +117,7 @@ const parser: StreamParser<State> = {
   },
 };
 
-const rapiraLanguage = StreamLanguage.define(parser);
+export const rapiraLanguage = StreamLanguage.define(parser);
 
 const darkHighlight = HighlightStyle.define([
   { tag: t.keyword,      color: '#c678dd', fontWeight: '600' },
