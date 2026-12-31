@@ -14,7 +14,8 @@
  * code stays portable across Node and Bun.
  */
 
-import { readSync as fsReadSync, readFileSync, writeFileSync } from "node:fs";
+import { readSync as fsReadSync, readFileSync, writeFileSync, writeSync } from "node:fs";
+import { Worker, isMainThread } from "node:worker_threads";
 
 import { LexError, ParseError, RapiraError } from "../src/errors.ts";
 import { BufferingSink, type GraphicsSink } from "../src/graphics.ts";
@@ -23,6 +24,33 @@ import { tokenize } from "../src/lexer.ts";
 import { parse } from "../src/parser.ts";
 import { NodeFileSystem } from "./fs.ts";
 import { eventsToSvg } from "./svg.ts";
+
+// ---- Synchronous output ----
+// In a worker thread process.stdout is relayed by the main thread, so a prompt
+// would not appear until after the blocking read it belongs to.
+
+function writeFd(fd: number, s: string): void {
+    const bytes = Buffer.from(s, "utf8");
+    let done = 0;
+    while (done < bytes.length) {
+        try {
+            done += writeSync(fd, bytes, done);
+        } catch (e) {
+            const code = (e as NodeJS.ErrnoException).code;
+            if (code === "EPIPE") process.exit(1); // reader has gone, e.g. `| head`
+            if (code !== "EAGAIN") throw e;
+            sleepSync(1);
+        }
+    }
+}
+
+const writeOut = (s: string): void => writeFd(1, s);
+const writeErr = (s: string): void => writeFd(2, s);
+
+/** Portable synchronous sleep: works in Node and Bun without a child process. */
+function sleepSync(ms: number): void {
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
 
 interface Args {
     file: string | null;
@@ -51,7 +79,7 @@ function parseArgs(argv: string[]): Args {
 }
 
 function printHelp(): void {
-    process.stdout.write(`Rapira — interpreter for vanilla Agat Rapira (Рапира).
+    writeOut(`Rapira — interpreter for vanilla Agat Rapira (Рапира).
 
 Usage:
   rapira FILE.rap [--svg OUT.svg]    Run a program
@@ -64,7 +92,7 @@ Options:
 }
 
 function die(msg: string): never {
-    process.stderr.write(`rapira: ${msg}\n`);
+    writeErr(`rapira: ${msg}\n`);
     process.exit(2);
 }
 
@@ -80,10 +108,10 @@ class ConsoleHost implements Host {
     }
 
     write(s: string): void {
-        process.stdout.write(s);
+        writeOut(s);
     }
     writeln(): void {
-        process.stdout.write("\n");
+        writeOut("\n");
     }
 
     feedLines(lines: string[]): void {
@@ -96,12 +124,7 @@ class ConsoleHost implements Host {
     }
 
     pause(ms: number): void {
-        if (ms <= 0) return;
-        // Portable synchronous sleep that works in both Node and Bun without
-        // spawning a child process.
-        const sab = new SharedArrayBuffer(4);
-        const view = new Int32Array(sab);
-        Atomics.wait(view, 0, 0, ms);
+        if (ms > 0) sleepSync(ms);
     }
 }
 
@@ -140,18 +163,18 @@ function readLineSync(): string | null {
 function reportError(e: unknown, source: string, sourceName: string): void {
     if (e instanceof RapiraError) {
         const where = e.pos ? `:${e.pos.line}:${e.pos.col}` : "";
-        process.stderr.write(`${sourceName}${where}: ${e.message}\n`);
+        writeErr(`${sourceName}${where}: ${e.message}\n`);
         if (e.pos) {
             const line = source.split("\n")[e.pos.line - 1] ?? "";
-            process.stderr.write(`  ${line}\n`);
+            writeErr(`  ${line}\n`);
             // Keep tabs so the caret lines up with the source line above.
             const indent = line.slice(0, e.pos.col - 1).replace(/[^\t]/g, " ");
-            process.stderr.write(`  ${indent}^\n`);
+            writeErr(`  ${indent}^\n`);
         }
     } else if (e instanceof Error) {
-        process.stderr.write(`${sourceName}: ${e.message}\n`);
+        writeErr(`${sourceName}: ${e.message}\n`);
     } else {
-        process.stderr.write(`${sourceName}: ${String(e)}\n`);
+        writeErr(`${sourceName}: ${String(e)}\n`);
     }
 }
 
@@ -190,7 +213,7 @@ function runFile(path: string, args: Args): void {
     if (!ok) process.exit(1);
     if (gfx && args.svgOut) {
         writeFileSync(args.svgOut, eventsToSvg(gfx.events));
-        process.stderr.write(`rapira: wrote ${gfx.events.length} graphics events to ${args.svgOut}\n`);
+        writeErr(`rapira: wrote ${gfx.events.length} graphics events to ${args.svgOut}\n`);
     }
 }
 
@@ -209,14 +232,14 @@ function runRepl(args: Args): void {
     const host = new ConsoleHost(gfx ?? noopSink());
     const interp = new Interpreter(host);
 
-    process.stdout.write("РАПИРА/JS. Ctrl-D — выход.\n");
+    writeOut("РАПИРА/JS. Ctrl-D — выход.\n");
 
     const buffer: string[] = [];
     // Everything run so far. Each input is parsed at its line within the session,
     // so an error inside an earlier procedure still shows that procedure's line.
     let session = "";
     const prompt = (): void => {
-        process.stdout.write(buffer.length === 0 ? "РАПИРА> " : "....> ");
+        writeOut(buffer.length === 0 ? "РАПИРА> " : "....> ");
     };
     prompt();
 
@@ -238,7 +261,7 @@ function runRepl(args: Args): void {
         // True EOF (Ctrl-D / closed pipe): flush any pending buffer, then quit.
         if (line === null) {
             if (buffer.length > 0) runBuffer();
-            process.stdout.write("\n");
+            writeOut("\n");
             break;
         }
 
@@ -266,12 +289,13 @@ function runRepl(args: Args): void {
         prompt();
     }
 
-    if (!flushFiles(host, "", "<repl>")) process.exitCode = 1;
+    const saved = flushFiles(host, "", "<repl>");
 
     if (gfx && args.svgOut) {
         writeFileSync(args.svgOut, eventsToSvg(gfx.events));
-        process.stderr.write(`\nrapira: wrote ${gfx.events.length} graphics events to ${args.svgOut}\n`);
+        writeErr(`\nrapira: wrote ${gfx.events.length} graphics events to ${args.svgOut}\n`);
     }
+    if (!saved) process.exit(1);
 }
 
 /**
@@ -291,6 +315,30 @@ function classifyInput(src: string): "complete" | "incomplete" | "error" {
 
 // ---- Main ----
 
-const args = parseArgs(process.argv.slice(2));
-if (args.file) runFile(args.file, args);
-else runRepl(args);
+/**
+ * Rapira calls nest on the JavaScript stack, and Node's default of about 1 MB
+ * allows only some 400 levels of Rapira recursion. A worker can have a bigger
+ * stack without --stack-size, which crashes when it exceeds the OS limit.
+ */
+const STACK_SIZE_MB = 64;
+
+function main(): void {
+    const args = parseArgs(process.argv.slice(2));
+    if (args.file) runFile(args.file, args);
+    else runRepl(args);
+}
+
+// Bun's own stack is several times larger, and it ignores stackSizeMb.
+if (isMainThread && !process.versions.bun) {
+    const worker = new Worker(new URL(import.meta.url), {
+        argv: process.argv.slice(2),
+        resourceLimits: { stackSizeMb: STACK_SIZE_MB },
+    });
+    worker.on("error", (e) => {
+        writeErr(`rapira: ${e instanceof Error ? e.message : String(e)}\n`);
+        process.exit(1);
+    });
+    worker.on("exit", (code) => process.exit(code));
+} else {
+    main();
+}

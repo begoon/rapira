@@ -1,4 +1,4 @@
-import { describe, test, expect } from 'bun:test';
+import { describe, test, expect, beforeAll, afterAll } from 'bun:test';
 import { spawnSync } from 'node:child_process';
 import { readFileSync, existsSync, unlinkSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -98,5 +98,47 @@ describe('CLI', () => {
     expect(r.stdout).toContain('7\n');
     expect(r.stderr).toContain('<repl>:2:7: Деление на 0\n    ? 1 / 0\n');
     expect(r.stderr).toContain('<repl>:7:3: Текст не закрыт');
+  });
+});
+
+/** The published bundle, under Node: what `npx rapira` runs. */
+describe('bundled CLI under Node', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'rapira-node-'));
+  const bundle = join(dir, 'rapira.mjs');
+  const node = (args: string[], input = '') =>
+    spawnSync('node', [bundle, ...args], { encoding: 'utf8', input, timeout: 4500 });
+  const program = (name: string, src: string): string => {
+    const path = join(dir, name);
+    writeFileSync(path, src);
+    return path;
+  };
+
+  beforeAll(() => {
+    const r = spawnSync('bun', ['build', CLI, '--target=node', '--outfile', bundle], { encoding: 'utf8' });
+    if (r.status !== 0) throw new Error(r.stderr);
+  });
+  afterAll(() => rmSync(dir, { recursive: true }));
+
+  test('allows deep recursion', () => {
+    const r = node([program('deep.rap', `
+      ФУНК С(Н); ИМЕНА: Р;
+        ЕСЛИ Н = 0 ТО 0 -> Р ИНАЧЕ Н + С(Н - 1) -> Р ВСЕ
+      РЕЗ: Р КНЦ;
+      ? С(10000);`)]);
+    expect(r.stdout).toBe('50005000\n');
+    expect(r.status).toBe(0);
+  });
+
+  test('reports runaway recursion and exits with 1', () => {
+    const r = node([program('runaway.rap', 'ФУНК Ф(Н); РЕЗ: Ф(Н + 1) КНЦ; ? Ф(1);')]);
+    expect(r.stderr).toContain(':1:17: Слишком глубокая рекурсия');
+    expect(r.status).toBe(1);
+  });
+
+  test('reads stdin after writing the prompt, and keeps exit codes', () => {
+    const r = node([program('input.rap', 'ПРИГЛ("? "); ВВОД: А; ? А * 2;')], '21\n');
+    expect(r.stdout).toBe('? 42\n');
+    expect(r.status).toBe(0);
+    expect(node(['--bad']).status).toBe(2);
   });
 });
