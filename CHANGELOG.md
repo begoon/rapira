@@ -4,6 +4,11 @@ What changed for people who use Rapira, on the command line (`npx rapira`) and a
 
 ## Unreleased
 
+### Added
+
+- `ВКЛ ЗАЩИТУ: А;` protects a name from being changed until `ВЫКЛ ЗАЩИТУ: А;`. With `ВКЛ ЧАСТ ЗАЩИТУ: А;` the program asks before each change.
+- `КАТАЛОГ ИМЕН;` lists the names in use and what kind of value each has.
+
 ### Changed
 
 - Lines in the playground are drawn in sharp pixels, as on the Agat, not smoothed.

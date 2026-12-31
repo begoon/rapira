@@ -1,7 +1,8 @@
 import { EMPTY, type RValue } from './values.ts';
 
-/** Why a name can't be assigned to: it counts a ДЛЯ loop, or is an input parameter. */
-export type Protection = 'loop' | 'param';
+/** Why a name can't be assigned to: it counts a ДЛЯ loop, is an input parameter, or the
+ *  program has said so, for good ('full') or unless the user agrees ('ask'). */
+export type Protection = 'loop' | 'param' | 'full' | 'ask';
 
 /**
  * Variable scope. Each Env has its own bindings and an optional parent.
@@ -73,6 +74,10 @@ export class Env {
     };
   }
 
+  unprotect(name: string): void {
+    this.scopeOf(name)?.protections?.delete(name);
+  }
+
   private scopeOf(name: string): Env | null {
     let cur: Env | null = this;
     while (cur && !cur.bindings.has(name)) cur = cur.parent;
@@ -81,6 +86,8 @@ export class Env {
 
   /** Bindings of this scope only, in order of creation. */
   own(): [string, RValue][] { return [...this.bindings].map(([name, value]) => [name, shared(value)]); }
+
+  names(): Iterable<string> { return this.bindings.keys(); }
 
   /** Whether `name` belongs to this very scope. */
   owns(name: string): boolean { return this.bindings.has(name); }

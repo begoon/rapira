@@ -107,6 +107,8 @@ Targets may be qualified: `Х`, `К[2]`, `К[5:6]` (slice), `АНКЕТА.ФАМ
 
 A slice `[a:b]` needs `1 ≤ a ≤ b ≤ length`. A value assigned to it must have the same length. Either bound may be left out (our addition), and then the slice may be empty: `Т[2:]` of a one-character text is `""`.
 
+**`ВКЛ ЗАЩИТУ`** (§35; manual, 5.2.2). After `ВКЛ ЗАЩИТУ: А, Б;` assigning to these names is an error, until `ВЫКЛ ЗАЩИТУ: А, Б;`. After `ВКЛ ЧАСТ ЗАЩИТУ: А;` the program asks each time, `А: ПРИСВАИВАТЬ (Д/Н)?`, and any answer but `Д` stops it with an error. The answer is read like the input of `ВВОД`, on the site from the input box. For a loop variable the question comes once, before the loop.
+
 **Protected names** (manual, 5.2.2 and 5.5.7). These can't be assigned to, or changed in any other way, whole or in part:
 
 - the variable of a `ДЛЯ` loop, until the loop ends;
@@ -502,7 +504,19 @@ The line shown is the one about to be executed. Statements sharing a line are on
 | `ВКЛ СЛЕД;` | each call of the program's own procedures and functions, `ЦЕЛЬ(12)`, and its end: `ЦЕЛЬ => 5`, or `КОНЕЦ РАБОТЫ "СТРЕЛА"` for a procedure |
 | `ВКЛ СЛЕД СТРОК;` | the numbers of the lines executed: `#12 #13 #25` |
 
-`ПРОКРУТКУ ИМЕН` is the same as `ПРОКРУТКУ`. Names count wherever they are, also as loop variables and parameters written to. `ВЫКЛ СЛЕД` turns off `СЛЕД СТРОК` too. After `ВКЛ ПРОКРУТКУ;`, `ВЫКЛ ПРОКРУТКУ: А;` leaves out `А`. Messages go to the program's output, each on a line of its own, and long values are cut. The words are not reserved. The other settings of `ВКЛ` are not implemented.
+`ПРОКРУТКУ ИМЕН` is the same as `ПРОКРУТКУ`. Names count wherever they are, also as loop variables and parameters written to. `ВЫКЛ СЛЕД` turns off `СЛЕД СТРОК` too. After `ВКЛ ПРОКРУТКУ;`, `ВЫКЛ ПРОКРУТКУ: А;` leaves out `А`. Messages go to the program's output, each on a line of its own, and long values are cut. The words are not reserved. The other settings of `ВКЛ`, except `ЗАЩИТУ`, are not implemented.
+
+**Names in use** (§34; manual, §5.2.1). `КАТАЛОГ ИМЕН;` prints the program's procedures and functions, then the names that have a value, with the kind of each. `КАТАЛОГ ВСЕХ ИМЕН;` adds names whose value is `.пусто`. `НА ЭКРАН` or `В ФАЙЛ Ф` may follow. In a routine its own names come first.
+
+```text
+-- КАТАЛОГ ПРОЦЕДУР --
+     СЧЁТ................ ПРОЦ
+-- КАТАЛОГ ИМЕН --
+*    СУММА............... ЦЕЛ
+ (П) ТАБЛИЦА............. КОРТ
+```
+
+`*` marks a name listed in `ВКЛ ПРОКРУТКУ:`. The letter tells the protection: `П` full, `Ч` partial, `А` a loop variable or an input parameter. `КАТАЛОГ ФАЙЛОВ`, the list of files on the disk, is not implemented.
 
 ## Errors
 
@@ -517,7 +531,7 @@ Reading a name that has no value gives `.пусто` (§2.4), so a misspelled na
 - File-state operators `ЗАПЕРЕТЬ`, `ОТПЕРЕТЬ`
 - `ВВОД ИЗ ДЗУ` and `ДЗУ` (disk storage; not modelled)
 - `НА БУМАГУ` printer direction (currently falls back to stdout)
-- `ВКЛ` and `ВЫКЛ` for anything but `СЛЕД` and `ПРОКРУТКУ` (redirecting output and input, logging, protection of names), `КАТАЛОГ`, `ЗАПУСК`
+- `ВКЛ` and `ВЫКЛ` for anything but `СЛЕД`, `ПРОКРУТКУ` and `ЗАЩИТУ` (redirecting output and input, logging), `КАТАЛОГ ФАЙЛОВ`, `ЗАПУСК`
 - `РУЧКА`, `КНОПКА` (game paddles)
 - `АДРЧ`, `АДРЗ`, `АДРВЫЗ` (memory and machine code)
 - `ОКСИМ`, `ЭКЦВ` (reading the screen back)

@@ -1,9 +1,9 @@
 import { lex, type Token, type TokenKind } from './lexer.ts';
-import { type Pos, ParseError, type LexError, type SourceError } from './errors.ts';
+import { ParseError, type LexError, type SourceError } from './errors.ts';
 import { msg, same, wanted, type Message } from './messages.ts';
 import type {
   Expr, Stmt, Program, LValue, Param, ProcDef, FuncDef,
-  CaseWhen, LoopHeader, OutputItem, OutputDirection, InputDirection, InputMode,
+  CaseWhen, ListedName, LoopHeader, OutputItem, OutputDirection, InputDirection, InputMode,
 } from './ast.ts';
 import { UNSUPPORTED, UNSUPPORTED_MODES, normalize } from './keywords.ts';
 
@@ -228,35 +228,71 @@ class Parser {
       case 'SEMI':    // empty statement
         return { kind: 'Empty', pos: t.pos };
     }
-    return this.parseTrace() ?? this.parseAssignOrCall();
+    if (this.atWordStatement('ВКЛ') || this.atWordStatement('ВЫКЛ')) return this.parseSwitch();
+    if (this.atWordStatement('КАТАЛОГ')) return this.parseCatalogue();
+    return this.parseAssignOrCall();
   }
 
-  /** `ВКЛ СЛЕД` and the like. These words are not reserved, so only another word
-   *  after ВКЛ, or nothing, tells the statement from the use of a name. */
-  private parseTrace(): Stmt | null {
-    const start = this.peek(), next = this.peek(1);
-    const word = normalize(start.text);
-    if (start.kind !== 'IDENT' || (word !== 'ВКЛ' && word !== 'ВЫКЛ')) return null;
-    if (!this.atStatementEnd(1) && (!isWordToken(next) || ['AND', 'OR', 'OF', 'KIND'].includes(next.kind))) return null;
-    this.advance();
-    const mode = normalize(next.text);
-    if (UNSUPPORTED_MODES.has(mode)) throw new ParseError(msg.unsupported(`${word} ${mode}`), start.pos);
-    const trace = { kind: 'Trace', on: word === 'ВКЛ', pos: start.pos } as const;
-    if (mode === 'СЛЕД') {
-      this.advance();
-      const lines = this.matchWord('СТРОК');
-      return { ...trace, what: lines ? 'lines' : 'calls', names: null };
+  /** At a statement such as `ВКЛ СЛЕД`? These words are not reserved, so only another
+   *  word after the first, or nothing, tells the statement from the use of a name. */
+  private atWordStatement(word: string): boolean {
+    if (!this.at('IDENT') || normalize(this.peek().text) !== word) return false;
+    const next = this.peek(1);
+    return this.atStatementEnd(1) || (isWordToken(next) && !['AND', 'OR', 'OF', 'KIND'].includes(next.kind));
+  }
+
+  /** ВКЛ and ВЫКЛ (§35). */
+  private parseSwitch(): Stmt {
+    const { text, pos } = this.advance();
+    const on = normalize(text) === 'ВКЛ';
+    const next = this.peek(), mode = normalize(next.text);
+    if (UNSUPPORTED_MODES.has(mode)) throw new ParseError(msg.unsupported(`${normalize(text)} ${mode}`), pos);
+    if (this.matchWord('СЛЕД')) {
+      return { kind: 'Trace', on, what: this.matchWord('СТРОК') ? 'lines' : 'calls', names: null, pos };
     }
-    if (mode !== 'ПРОКРУТКУ') throw expected(wanted.mode, next);
-    this.advance();
+    if (this.matchWord('ПРОКРУТКУ')) {
+      this.matchWord('ИМЕН');
+      return { kind: 'Trace', on, what: 'names', names: this.match('COLON') ? this.parseListedNames() : null, pos };
+    }
+    const ask = on && this.matchWord('ЧАСТ');
+    if (!this.matchWord('ЗАЩИТУ')) throw expected(ask ? wanted.protection : wanted.mode, this.peek());
     this.matchWord('ИМЕН');
-    if (!this.match('COLON')) return { ...trace, what: 'names', names: null };
-    const names: { name: string; pos: Pos }[] = [];
+    this.eat('COLON', wanted.colonBeforeProtected);
+    return { kind: 'Protect', level: ask ? 'ask' : on ? 'full' : null, names: this.parseListedNames(), pos };
+  }
+
+  private parseListedNames(): ListedName[] {
+    const names: ListedName[] = [];
     do {
       const { pos } = this.peek();
-      names.push({ name: this.normalizedIdent(wanted.tracedName), pos });
+      names.push({ name: this.normalizedIdent(wanted.listedName), pos });
     } while (this.match('COMMA'));
-    return { ...trace, what: 'names', names };
+    return names;
+  }
+
+  /** КАТАЛОГ (§34). Without ИМЕН it lists the disk, which we don't do. */
+  private parseCatalogue(): Stmt {
+    const { pos } = this.advance();
+    if (this.atStatementEnd() || this.at('TO_DIR', 'IN_DIR') || this.matchWord('ФАЙЛОВ')) {
+      throw new ParseError(msg.unsupported('КАТАЛОГ ФАЙЛОВ'), pos);
+    }
+    const all = this.matchWord('ВСЕХ');
+    if (!this.matchWord('ИМЕН')) throw expected(wanted.names, this.peek());
+    return { kind: 'Catalogue', all, direction: this.parseOutputDirection(), pos };
+  }
+
+  /** НА ЭКРАН, НА БУМАГУ, В [ФАЙЛ] имя, or nothing. */
+  private parseOutputDirection(): OutputDirection {
+    if (this.match('TO_DIR')) {
+      if (this.match('SCREEN')) return { kind: 'screen' };
+      if (this.match('PAPER')) return { kind: 'paper' };
+      throw expected(wanted.screenOrPaper, this.peek());
+    }
+    if (this.match('IN_DIR')) {
+      this.match('FILE');
+      return { kind: 'file', handle: this.normalizedIdent(wanted.fileName) };
+    }
+    return { kind: 'screen' };
   }
 
   /** Skip a word that isn't reserved, if it comes next. */
@@ -491,15 +527,7 @@ class Parser {
       // ?items… — shortcut for ВЫВОД :
     } else {
       this.eat('OUT', same('ВЫВОД'));
-      // optional direction: НА ЭКРАН | НА БУМАГУ | В [ФАЙЛ] name
-      if (this.match('TO_DIR')) { // НА
-        if (this.match('SCREEN'))      direction = { kind: 'screen' };
-        else if (this.match('PAPER'))  direction = { kind: 'paper' };
-        else throw expected(wanted.screenOrPaper, this.peek());
-      } else if (this.match('IN_DIR')) { // В
-        this.match('FILE'); // optional ФАЙЛ
-        direction = { kind: 'file', handle: this.normalizedIdent(wanted.fileName) };
-      }
+      direction = this.parseOutputDirection();
       if (this.match('NLF')) suppress = true;
       this.eat('COLON', wanted.colonBeforeOutput);
     }

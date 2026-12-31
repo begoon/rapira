@@ -43,6 +43,9 @@ export type LoopHeader =
   | { kind: 'ForIn';    varName: string; collection: Expr;                                          pos: Pos };
 
 export interface OutputItem { expr: Expr; width: Expr | null; precision: Expr | null }
+/** A name in the list of a ВКЛ or ВЫКЛ. */
+export interface ListedName { name: string; pos: Pos }
+
 export type OutputDirection =
   | { kind: 'screen' }
   | { kind: 'paper' }
@@ -84,8 +87,12 @@ export type Stmt =
   | { kind: 'Input';  direction: InputDirection; mode: InputMode; targets: LValue[]; pos: Pos }
   | { kind: 'Control'; cond: Expr; pos: Pos }
   | { kind: 'Stop';   pos: Pos }
+  /** ВКЛ [ЧАСТ] ЗАЩИТУ, and with null ВЫКЛ ЗАЩИТУ. */
+  | { kind: 'Protect'; level: 'full' | 'ask' | null; names: ListedName[]; pos: Pos }
+  /** КАТАЛОГ [ВСЕХ] ИМЕН. */
+  | { kind: 'Catalogue'; all: boolean; direction: OutputDirection; pos: Pos }
   /** ВКЛ and ВЫКЛ of ПРОКРУТКУ (names; null for all of them), СЛЕД and СЛЕД СТРОК. */
-  | { kind: 'Trace'; on: boolean; what: 'names' | 'calls' | 'lines'; names: { name: string; pos: Pos }[] | null; pos: Pos }
+  | { kind: 'Trace'; on: boolean; what: 'names' | 'calls' | 'lines'; names: ListedName[] | null; pos: Pos }
   | { kind: 'Exit';   pos: Pos }
   | { kind: 'Run';    pos: Pos }   // ПУСК
   | { kind: 'Empty';  pos: Pos }

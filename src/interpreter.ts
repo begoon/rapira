@@ -1,5 +1,5 @@
 import type {
-  Expr, Stmt, Program, LValue, Param,
+  Expr, Stmt, Program, LValue, OutputDirection, Param,
   ProcDef, FuncDef, LoopHeader,
 } from './ast.ts';
 import { Env } from './environment.ts';
@@ -268,6 +268,12 @@ function findCall(e: Expr): boolean {
   }
 }
 
+/** Kinds of values in КАТАЛОГ ИМЕН. */
+const SHORT_KINDS: Record<RValue['kind'], string> = {
+  int: 'ЦЕЛ', real: 'ДРОБ', text: 'ТЕКСТ', logical: 'ЛОГ', tuple: 'КОРТ', set: 'МНОЖ', record: 'ЗАПИСЬ',
+  file: 'ФАЙЛ', empty: 'ПУСТ', proc: 'ПРОЦ', func: 'ФУНК', native: 'ПРОЦ',
+};
+
 /** How СЛЕД calls a routine: by the name it was called by, if there was one. */
 const calledName = (callee: Expr): string => callee.kind === 'Name' ? callee.segments.join("'") : '.ВЫР.';
 
@@ -414,6 +420,7 @@ export class Interpreter {
 
   private declareRoutines(body: Stmt[]): void {
     for (const s of body) {
+      if ((s.kind === 'ProcDef' || s.kind === 'FuncDef') && this.global.protection(s.name)) this.checkAssignable(s.name, this.global, s.pos);
       if (s.kind === 'ProcDef') this.global.declare(s.name, { kind: 'proc', def: s as ProcDef });
       else if (s.kind === 'FuncDef') this.global.declare(s.name, { kind: 'func', def: s as FuncDef });
     }
@@ -447,6 +454,12 @@ export class Interpreter {
     this.endNumbers();
     this.host.write(text);
     this.line = text.endsWith('\n') ? 'new' : 'text';
+  }
+
+  private readLine(): string | null {
+    const line = this.host.readLine();
+    if (line !== null) this.line = 'new'; // what is typed ends with Enter
+    return line;
   }
 
   /** A message of ПРОКРУТКА or СЛЕД, always on a line of its own. */
@@ -569,6 +582,8 @@ export class Interpreter {
     switch (s.kind) {
       case 'Empty': return;
       case 'Trace': return this.setTrace(s);
+      case 'Protect': return this.setProtection(s, env);
+      case 'Catalogue': return this.printTo(s.direction, this.catalogue(s.all, env), env, s.pos);
       case 'Stop':
         if (this.host.debug) this.pauseAt(s, env);
         else this.write('СТОП\n');
@@ -708,8 +723,50 @@ export class Interpreter {
       case 'param':
         if (!this.paused) throw new RuntimeError(msg.parameterProtected(name), pos); // the debugger may
         return;
+      case 'full': throw new RuntimeError(msg.nameProtected(name), pos);
+      case 'ask':
+        this.write(`${name}: ПРИСВАИВАТЬ (Д/Н)? `);
+        if (!/^\s*Д/i.test(this.readLine() ?? '')) throw new RuntimeError(msg.assignmentRefused(name), pos);
+        return;
     }
     if (env.peek(name).kind === 'native' && STANDARD.has(name)) throw new RuntimeError(msg.builtInProtected(name), pos);
+  }
+
+  private setProtection(s: Stmt & { kind: 'Protect' }, env: Env): void {
+    for (const { name, pos } of s.names) {
+      const now = env.protection(name);
+      if (now === 'loop' || now === 'param' || (STANDARD.has(name) && env.peek(name).kind === 'native')) {
+        throw new RuntimeError(msg.protectionFixed(name), pos);
+      }
+      if (s.level === null) {
+        env.unprotect(name);
+      } else {
+        if (!env.has(name)) env.set(name, EMPTY);
+        env.protect(name, s.level);
+      }
+    }
+  }
+
+  /** What КАТАЛОГ ИМЕН prints: names in use, marked if traced (*) or protected
+   *  (П, Ч for "ask", А for a loop variable or input parameter). */
+  private catalogue(all: boolean, env: Env): string {
+    const routines: string[] = [], names: string[] = [];
+    const seen = new Set<string>();
+    for (const scope of env === this.global ? [env] : [env, this.global]) {
+      for (const name of scope.names()) {
+        const value = scope.peek(name);
+        if (seen.has(name) || value.kind === 'native' || value === PI) continue;
+        seen.add(name);
+        if (value.kind === 'empty' && !all) continue;
+        const level = scope.protection(name);
+        const letter = level === 'full' ? 'П' : level === 'ask' ? 'Ч' : level ? 'А' : null;
+        const marks = `${this.tracedNames.names.has(name) && !this.tracedNames.all ? '*' : ' '}${letter ? `(${letter})` : '   '}`;
+        (value.kind === 'proc' || value.kind === 'func' ? routines : names)
+          .push(`${marks} ${name.padEnd(20, '.')} ${SHORT_KINDS[value.kind]}\n`);
+      }
+    }
+    return (routines.length > 0 ? `-- КАТАЛОГ ПРОЦЕДУР --\n${routines.join('')}` : '')
+      + `-- КАТАЛОГ ИМЕН --\n${names.join('')}`;
   }
 
   /** Give a loop variable each of `values` in turn. Only the loop may change it meanwhile. */
@@ -785,22 +842,17 @@ export class Interpreter {
         throw new RuntimeError(msg.badFormat, it.expr.pos);
       }
     }
-    const text = parts.join('') + (s.suppressNewline ? '' : '\n');
-    if (s.direction.kind === 'file') {
-      const fs = this.requireFs(s.pos);
-      const handle = this.fileNamed(s.direction.handle, env);
-      this.fileOp('ВЫВОД В ФАЙЛ', s.pos, () => fs.writeText(handle, text));
+    this.printTo(s.direction, parts.join('') + (s.suppressNewline ? '' : '\n'), env, s.pos);
+  }
+
+  private printTo(direction: OutputDirection, text: string, env: Env, pos: Pos): void {
+    if (direction.kind === 'file') {
+      const fs = this.requireFs(pos);
+      const handle = this.fileNamed(direction.handle, env);
+      this.fileOp('ВЫВОД В ФАЙЛ', pos, () => fs.writeText(handle, text));
       return;
     }
-    if (s.direction.kind === 'paper') {
-      // No printer in this implementation — fall back to stdout with a marker
-      this.write(text);
-      return;
-    }
-    this.write(parts.join(''));
-    if (s.suppressNewline) return;
-    this.host.writeln();
-    this.line = 'new';
+    this.write(text); // there is no printer, so НА БУМАГУ comes here too
   }
 
   private evalInput(s: Stmt & { kind: 'Input' }, env: Env): void {
@@ -815,9 +867,7 @@ export class Interpreter {
         return this.fileOp('ВВОД ИЗ ФАЙЛА', s.pos, () => fs.readLine(handle)); // fails at the end
       }
       if (this.inputPrompt && s.direction.kind === 'console') this.write(this.inputPrompt);
-      const line = this.host.readLine();
-      if (line !== null) this.line = 'new'; // what is typed ends with Enter
-      return line;
+      return this.readLine();
     };
 
     if (s.mode === 'texts') {

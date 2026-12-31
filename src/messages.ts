@@ -51,8 +51,11 @@ export const wanted = {
   symbol: (text: string) => say(`«${text}»`, `“${text}”`),
   procedureName: say('имя процедуры', 'a procedure name'),
   functionName: say('имя функции', 'a function name'),
-  mode: say('СЛЕД или ПРОКРУТКУ', 'СЛЕД or ПРОКРУТКУ'),
-  tracedName: say('имя для прокрутки', 'a name to trace'),
+  mode: say('СЛЕД, ПРОКРУТКУ или ЗАЩИТУ', 'СЛЕД, ПРОКРУТКУ or ЗАЩИТУ'),
+  listedName: say('имя', 'a name'),
+  protection: say('ЗАЩИТУ после ЧАСТ', 'ЗАЩИТУ after ЧАСТ'),
+  colonBeforeProtected: say('двоеточие и список имён после ЗАЩИТУ', 'a colon and a list of names after ЗАЩИТУ'),
+  names: say('ИМЕН или ВСЕХ ИМЕН', 'ИМЕН or ВСЕХ ИМЕН'),
   localName: say('имя локального объекта', 'a local name'),
   parameterName: say('имя параметра', 'a parameter name'),
   loopVariable: say('имя переменной цикла', 'a loop variable name'),
@@ -232,6 +235,18 @@ export const msg = {
   builtInProtected: (name: string) => say(
     `«${name}» — встроенное имя, присвоить ему нельзя`,
     `“${name}” is a built-in name and can't be assigned to`,
+  ),
+  nameProtected: (name: string) => say(
+    `«${name}» защищено: чтобы изменить его, нужно ВЫКЛ ЗАЩИТУ: ${name}`,
+    `“${name}” is protected: to change it, use ВЫКЛ ЗАЩИТУ: ${name}`,
+  ),
+  assignmentRefused: (name: string) => say(
+    `Присваивание имени «${name}» не разрешено`,
+    `Assigning to “${name}” was not allowed`,
+  ),
+  protectionFixed: (name: string) => say(
+    `Защиту имени «${name}» изменить нельзя: сейчас его защищает система`,
+    `The protection of “${name}” can't be changed: the system protects it now`,
   ),
   zeroStep: say('ШАГ не может быть 0', "ШАГ can't be 0"),
   badFormat: say('Недопустимая ширина или точность вывода', 'Invalid output width or precision'),
