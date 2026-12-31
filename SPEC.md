@@ -342,6 +342,8 @@ Graphics (emit events to host `GraphicsSink` — see *Graphics architecture* bel
 ДУГА(128, 128, 30, 30, 200, 340);  (* улыбка *)
 ```
 
+**Filling — `ОБЛ`**. Paints the connected area that has the colour of the given point, in the current colour. Any other colour stops it, so the outline must be closed: the paint gets out through a gap one pixel wide, but not between the pixels of a sloping line. A point off the canvas does nothing. An SVG file of a drawing with `ОБЛ` holds pixels, not lines, so it doesn't get finer when enlarged.
+
 **Text on a drawing — `ТКС`**. Works as in the programmer's manual (§5.9.3.3). A symbol is a matrix 6 dots wide and 8 high. Dot *i* of row *j*, counting columns from the left and rows from the bottom, in symbol number *N* is at
 
 ```text
@@ -406,6 +408,7 @@ type GfxEvent =
   | { type: 'point',  x: number, y: number }
   | { type: 'line',   x1: number, y1: number, x2: number, y2: number }
   | { type: 'rect',   x1: number, y1: number, x2: number, y2: number }
+  | { type: 'arc',    x: number, y: number, rx: number, ry: number, from: number, to: number }
   | { type: 'fill',   x: number, y: number }
   | { type: 'symbol', symbol: string }    // СИМРИС; '' for dots again
   | { type: 'text', … }                    // ТКС, see src/graphics.ts

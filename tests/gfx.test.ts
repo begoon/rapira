@@ -1,4 +1,5 @@
 import { describe, test, expect } from 'bun:test';
+import { Picture } from '../src/picture.ts';
 import { eventsToSvg } from '../cli/svg.ts';
 import { glyph } from '../src/font.ts';
 import { run } from '../src/interpreter.ts';
@@ -118,6 +119,53 @@ describe('Чертёжник (turtle extension)', () => {
       ? ЧЕРТЕЖНИК_X(), ЧЕРТЕЖНИК_Y(), ЧЕРТЕЖНИК_КУРС();
     `);
     expect(r.out).toBe(' 128 88 90\n');
+  });
+});
+
+describe('ОБЛ', () => {
+  const draw = (src: string, size = 8): string[] => {
+    const picture = new Picture(size, size);
+    for (const ev of run(src).gfx) picture.draw(ev);
+    return Array.from({ length: size }, (_, y) =>
+      [...picture.pixels.subarray(y * size, (y + 1) * size)].map((c) => c === 15 ? '.' : c.toString(16)).join(''));
+  };
+
+  test('fills up to lines of another colour, inside or outside', () => {
+    expect(draw('ПРЯМ(1, 1, 5, 4); ЦВЕТ(3); ОБЛ(3, 3);')).toEqual(
+      ['........', '.00000..', '.03330..', '.03330..', '.00000..', '........', '........', '........']);
+    expect(draw('ПРЯМ(1, 1, 5, 4); ЦВЕТ(3); ОБЛ(0, 0);')).toEqual(
+      ['33333333', '30000033', '30...033', '30...033', '30000033', '33333333', '33333333', '33333333']);
+  });
+
+  test('does not pass between the pixels of a sloping line or an arc', () => {
+    expect(draw('ЛИН(0, 7, 7, 0); ЦВЕТ(1); ОБЛ(0, 0);')).toEqual(
+      ['11111110', '1111110.', '111110..', '11110...', '1110....', '110.....', '10......', '0.......']);
+    for (let r = 2; r < 60; r++) {
+      expect(draw(`ДУГА(64, 64, ${r}, ${r}, 0, 360); ЦВЕТ(1); ОБЛ(64, 64);`, 128)[0]).toBe('.'.repeat(128));
+    }
+  });
+
+  test('fills the area the point is in: a line itself, or one that turns corners', () => {
+    expect(draw('ЛИН(0, 2, 7, 2); ЦВЕТ(4); ОБЛ(5, 2);')[2]).toBe('44444444');
+    const maze = 'ЛИН(1, 0, 1, 6); ЛИН(3, 1, 3, 7); ЛИН(5, 0, 5, 6); ЦВЕТ(2); ОБЛ(0, 0);';
+    expect(draw(maze).join('')).not.toContain('.');
+  });
+
+  test('a point off the canvas or already of that colour changes nothing; МТБ and ОТСЧЕТ apply', () => {
+    expect(draw('ЦВЕТ(1); ОБЛ(-1, 3); ОБЛ(3, 8); ЦВЕТ(15); ОБЛ(3, 3);').join('')).toBe('.'.repeat(64));
+    expect(draw('ОТСЧЕТ(2, 2); МТБ(2, 2); ПРЯМ(0, 0, 2, 2); ЦВЕТ(1); ОБЛ(1, 1);')[4]).toBe('..01110.');
+  });
+
+  test('a drawing with ОБЛ is saved as pixels', () => {
+    const svg = eventsToSvg(run('ПРЯМ(1, 1, 5, 4); ЦВЕТ(1); ОБЛ(3, 3);').gfx);
+    expect(svg).toContain('<path fill="#d93c29" d="M2 2h3v1h-3zM2 3h3v1h-3z"/>');
+    expect(svg).not.toContain('<line');
+  });
+
+  test('a line is the same there and back, and far ends are clipped', () => {
+    expect(draw('ЛИН(0, 1, 7, 6);')).toEqual(draw('ЛИН(7, 6, 0, 1);'));
+    expect(draw('ЛИН(-1000000000, 3, 1000000000, 3);')[3]).toBe('00000000');
+    expect(draw('ТЧК(2, 1);')[1]).toBe('..0.....');
   });
 });
 

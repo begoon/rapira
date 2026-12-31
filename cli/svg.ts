@@ -1,20 +1,19 @@
 /**
  * Render a captured GfxEvent stream as a standalone SVG document.
  *
- * Honest about scope: this is a pragmatic renderer, not a full Agat
- * gfx-mode emulator. `window`, `cursor`, `scale`, and `origin` change
- * the affine state for subsequent commands; `fill` is approximated as
- * a single-pixel splat since real flood-fill needs a raster context.
+ * Lines, rectangles and points are SVG shapes. ОБЛ depends on every pixel drawn before
+ * it, so a drawing that uses it is written as pixels instead, one path for each colour.
+ * `window` and `cursor` have no effect.
  */
 
 import type { GfxEvent } from '../src/graphics.ts';
 import { AGAT_PALETTE } from '../src/graphics.ts';
+import { BACKGROUND, Picture } from '../src/picture.ts';
 import { arcPixels, cellsOf, lineCells, rectCells, symbolDots, textDots, type Box } from '../src/raster.ts';
 
 export interface SvgOptions {
   width?: number;
   height?: number;
-  background?: string;
 }
 
 interface State {
@@ -30,7 +29,7 @@ interface State {
 export function eventsToSvg(events: ReadonlyArray<GfxEvent>, opts: SvgOptions = {}): string {
   const width = opts.width ?? 256;
   const height = opts.height ?? 256;
-  const background = opts.background ?? '#ffffff';
+  const background = colourFromIndex(BACKGROUND);
 
   const s: State = { stroke: '#000000', fill: '#000000', originX: 0, originY: 0, scaleX: 1, scaleY: 1, symbol: '' };
   const elems: string[] = [];
@@ -52,6 +51,26 @@ export function eventsToSvg(events: ReadonlyArray<GfxEvent>, opts: SvgOptions = 
     boxes(cells, background);
     boxes(cells.flatMap((cell) => symbolDots(s.symbol, cell)), s.fill);
   };
+
+  const svg = (): string => `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" shape-rendering="crispEdges">
+<rect width="100%" height="100%" fill="${background}"/>
+${elems.join('\n')}
+</svg>
+`;
+
+  if (events.some((ev) => ev.type === 'fill')) {
+    const picture = new Picture(width, height);
+    for (const ev of events) picture.draw(ev);
+    const byColour = new Map<number, Box[]>();
+    picture.pixels.forEach((colour, i) => {
+      if (colour === BACKGROUND) return;
+      if (!byColour.has(colour)) byColour.set(colour, []);
+      byColour.get(colour)!.push({ x: i % width, y: Math.floor(i / width), w: 1, h: 1 });
+    });
+    for (const [colour, all] of byColour) boxes(all, colourFromIndex(colour));
+    return svg();
+  }
 
   for (const ev of events) {
     switch (ev.type) {
@@ -90,9 +109,6 @@ export function eventsToSvg(events: ReadonlyArray<GfxEvent>, opts: SvgOptions = 
         else boxes(pixels, s.fill);
         break;
       }
-      case 'fill':
-        elems.push(`<rect x="${tx(ev.x)}" y="${ty(ev.y)}" width="2" height="2" fill="${s.fill}"/>`);
-        break;
       case 'origin':
         s.originX = ev.x; s.originY = ev.y;
         break;
@@ -115,12 +131,7 @@ export function eventsToSvg(events: ReadonlyArray<GfxEvent>, opts: SvgOptions = 
     }
   }
 
-  return `<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" shape-rendering="crispEdges">
-<rect width="100%" height="100%" fill="${background}"/>
-${elems.join('\n')}
-</svg>
-`;
+  return svg();
 }
 
 function colourFromIndex(i: number): string {

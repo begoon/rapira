@@ -43,7 +43,8 @@ src/                     interpreter core — pure, no I/O dependencies
   errors.ts              Pos + RapiraError subclasses
   messages.ts            every interpreter message, in Russian and English
   graphics.ts            GfxEvent typed union + sinks
-  raster.ts, font.ts     pixels of ТКС and СИМРИС, shared by the SVG and canvas renderers
+  raster.ts, font.ts     pixels of lines, arcs, ТКС and СИМРИС
+  picture.ts             a drawing as pixels: the canvas, and SVG files of drawings with ОБЛ
   check.ts               warnings before a run: names that are never given a value
   debug.ts               step debugger commands (СТОП / ШАГ / ПУСК / ВЫХОД)
   fs.ts                  FileSystem capability + InMemoryFileSystem

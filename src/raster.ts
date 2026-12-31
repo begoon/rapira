@@ -1,6 +1,6 @@
 /**
- * What ДУГА, ТКС and drawing with a symbol (СИМРИС) come to in pixels. Shared by the
- * SVG and canvas renderers, so that they draw the same picture.
+ * What lines, ДУГА, ТКС and drawing with a symbol (СИМРИС) come to in pixels. Shared by
+ * the SVG renderer and `Picture`, so that they draw the same.
  */
 
 import { GLYPH_HEIGHT, GLYPH_WIDTH, glyph } from './font.ts';
@@ -41,21 +41,46 @@ export function textDots(
   return { ink, background };
 }
 
-/** The cells a line between two pixels goes through. */
-export function lineCells(x1: number, y1: number, x2: number, y2: number, width: number, height: number): Box[] {
-  // Clip first (Liang–Barsky): the ends may be very far away.
+/** The part of a line that is on the canvas, as shares of its length (Liang–Barsky); null if none. */
+function clip(x1: number, y1: number, x2: number, y2: number, width: number, height: number): [number, number] | null {
   const dx = x2 - x1, dy = y2 - y1;
   let from = 0, to = 1;
   for (const [step, room] of [[-dx, x1], [dx, width - 1 - x1], [-dy, y1], [dy, height - 1 - y1]] as const) {
     if (step === 0) {
-      if (room < 0) return [];
+      if (room < 0) return null;
     } else if (step < 0) {
       from = Math.max(from, room / step);
     } else {
       to = Math.min(to, room / step);
     }
   }
-  if (from > to) return [];
+  return from <= to ? [from, to] : null;
+}
+
+/** Give `plot` each pixel of a line that is on the canvas. */
+export function linePixels(
+  x1: number, y1: number, x2: number, y2: number, width: number, height: number, plot: (x: number, y: number) => void,
+): void {
+  const steep = Math.abs(y2 - y1) > Math.abs(x2 - x1);
+  // Along the longer side, always the same way round, so that ЛИН there and back is one line.
+  let [a1, b1, a2, b2] = steep ? [y1, x1, y2, x2] : [x1, y1, x2, y2];
+  if (a1 > a2) [a1, b1, a2, b2] = [a2, b2, a1, b1];
+  const [length, breadth] = steep ? [height, width] : [width, height];
+  const slope = a1 === a2 ? 0 : (b2 - b1) / (a2 - a1);
+  for (let a = Math.max(a1, 0); a <= Math.min(a2, length - 1); a++) {
+    const b = Math.round(b1 + (a - a1) * slope);
+    if (b < 0 || b >= breadth) continue;
+    if (steep) plot(b, a);
+    else plot(a, b);
+  }
+}
+
+/** The cells a line between two pixels goes through. */
+export function lineCells(x1: number, y1: number, x2: number, y2: number, width: number, height: number): Box[] {
+  const part = clip(x1, y1, x2, y2, width, height); // the ends may be very far away
+  if (!part) return [];
+  const [from, to] = part;
+  const dx = x2 - x1, dy = y2 - y1;
   const cell = (at: number, step: number, t: number): number => Math.floor(Math.round(at + step * t) / CELL);
   const ax = cell(x1, dx, from), ay = cell(y1, dy, from);
   const bx = cell(x1, dx, to), by = cell(y1, dy, to);

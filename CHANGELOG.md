@@ -4,6 +4,14 @@ What changed for people who use Rapira, on the command line (`npx rapira`) and a
 
 ## Unreleased
 
+### Changed
+
+- Lines in the playground are drawn in sharp pixels, as on the Agat, not smoothed.
+
+### Fixed
+
+- `ОБЛ` fills the whole area around a point, in the playground and in SVG files. Before, it only drew a dot.
+
 ## 0.11.0 — 2026-12-31
 
 ### Added
