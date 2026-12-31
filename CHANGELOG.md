@@ -4,6 +4,8 @@ What changed for people who use Rapira, on the command line (`npx rapira`) and a
 
 ## Unreleased
 
+## 0.12.0 — 2026-12-31
+
 ### Added
 
 - `ВКЛ ЗАЩИТУ: А;` protects a name from being changed until `ВЫКЛ ЗАЩИТУ: А;`. With `ВКЛ ЧАСТ ЗАЩИТУ: А;` the program asks before each change.
