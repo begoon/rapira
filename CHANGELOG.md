@@ -4,6 +4,8 @@ What changed for people who use Rapira, on the command line (`npx rapira`) and a
 
 ## Unreleased
 
+## 0.7.0 — 2026-12-31
+
 ### Added
 
 - All syntax errors in a program are shown at once, on the command line and in the playground, instead of only the first.
