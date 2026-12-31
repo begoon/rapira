@@ -4,6 +4,8 @@ What changed for people who use Rapira, on the command line (`npx rapira`) and a
 
 ## Unreleased
 
+## 0.6.0 — 2026-12-31
+
 ### Added
 
 - The playground plays `ЗВОН` and `ЗВУК` when a program is started with Run or Step, and the program waits while a sound lasts.
