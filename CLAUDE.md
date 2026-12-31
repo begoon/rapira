@@ -18,7 +18,8 @@ Project-level notes for future Claude sessions. The TL;DR: this is a faithful in
 | What | Command |
 | ---- | ------- |
 | Tests | `bun test` |
-| Type-check | `bun run typecheck` |
+| Type-check | `bun run typecheck` (root and `web/`) |
+| Check the bundled CLI under Node | `bun run cli:build && scripts/check-node-cli.sh` |
 | Run a `.rap` file | `bun run cli/index.ts FILE.rap` |
 | Render turtle output | `bun run cli/index.ts FILE.rap --svg out.svg` |
 | Web dev server | `bun run dev` (port **10000**) |

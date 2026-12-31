@@ -40,7 +40,7 @@
   ],
   "scripts": {
     "test": "bun test",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p web",
     "cli": "bun run cli/index.ts",
     "cli:build": "bun run scripts/cli-build.ts",
     "dev": "bun run scripts/web-build.ts --dev",
