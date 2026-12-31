@@ -73,7 +73,7 @@ export function isReservedWord(text: string): boolean {
 export const UNSUPPORTED: ReadonlySet<string> = new Set([
   'ВКЛ', 'ВЫКЛ', 'КАТАЛОГ', 'ЗАПУСК', 'ЗАПЕРЕТЬ', 'ОТПЕРЕТЬ', 'МОДУЛЬ', 'СТАРТ', 'ФИНИШ',
   'РУЧКА', 'КНОПКА', 'ОКСИМ', 'ЭКЦВ', 'АДРЧ', 'АДРЗ', 'АДРВЫЗ',
-  'ДЗУ', 'РЖМ', 'СИМРИС', 'ТКС',
+  'ДЗУ', 'РЖМ',
 ]);
 
 /** Built-ins whose first argument is a file: `КФ(Ф)` as in Appendix 3, or its name as text. */

@@ -90,6 +90,8 @@ const NEEDS = {
   integer: say('целое', 'an integer'),
   text: say('текст', 'a text'),
   letter: say('текст из одной литеры', 'a text of one character'),
+  letterOrEmpty: say('текст из одной литеры или пустой', 'a text of one character, or an empty one'),
+  textOrNumber: say('текст или число последним аргументом', 'a text or a number as the last argument'),
   length: say('целую длину', 'an integer length'),
   lengthAndLetter: say('целую длину и текст из одной литеры', 'an integer length and a text of one character'),
   path: say('текстовый путь', 'a path as text'),
@@ -218,6 +220,8 @@ export const msg = {
   undefinedFor: (name: string, value: string) => say(`${name} не определён для ${value}`, `${name} is not defined for ${value}`),
   noSuchCharacter: (code: bigint) => say(`АЛФ: нет литеры с кодом ${code}`, `АЛФ: there is no character with code ${code}`),
   badColour: (index: number) => say(`ЦВЕТ: индекс ${index} вне 0..15`, `ЦВЕТ: index ${index} is outside 0..15`),
+  badTextColour: (index: number) =>
+    say(`ТКС: цвет ${index} — не 0..15 и не 255 (без цвета)`, `ТКС: colour ${index} is neither 0..15 nor 255 (no colour)`),
   nativeArity: (name: string, need: number, given: number) =>
     say(`${name} ожидает ${need} арг., получено ${given}`, `${name} expects ${args(need)}, got ${given}`),
   arity: (name: string, need: number, given: number) =>

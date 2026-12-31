@@ -1,0 +1,84 @@
+/**
+ * What ТКС and drawing with a symbol (СИМРИС) come to in pixels. Shared by the
+ * SVG and canvas renderers, so that they draw the same picture.
+ */
+
+import { GLYPH_HEIGHT, GLYPH_WIDTH, glyph } from './font.ts';
+import type { TextEvent } from './graphics.ts';
+
+export interface Box { x: number; y: number; w: number; h: number }
+
+/** Drawing with a symbol fills cells of this size, 32 × 32 on the canvas, as in the Agat's mode ГЦС. */
+const CELL = 8;
+
+/** Is this dot of the symbol's 6 × 8 matrix part of it? Rows are counted from the bottom, as in ТКС. */
+function isInk(rows: number[], column: number, row: number): boolean {
+  return ((rows[GLYPH_HEIGHT - 1 - row]! >> (4 - column)) & 1) === 1; // column 5 is never set
+}
+
+/** The dots of a text, by the formula of the programmer's manual (§5.9.3.3). `toPixel`
+ *  applies origin and scale; dots off the canvas are left out. */
+export function textDots(
+  e: TextEvent, width: number, height: number, toPixel: (x: number, y: number) => [number, number],
+): { ink: Box[]; background: Box[] } {
+  const ink: Box[] = [], background: Box[] = [];
+  if (e.dotWidth <= 0 || e.dotHeight <= 0) return { ink, background };
+  let n = 0;
+  for (const symbol of e.text) {
+    const rows = glyph(symbol);
+    for (let row = 0; row < GLYPH_HEIGHT; row++) {
+      for (let column = 0; column < GLYPH_WIDTH; column++) {
+        const [x, y] = toPixel(
+          e.x + n * e.stepX + column * e.columnX + row * e.rowX,
+          e.y + n * e.stepY + column * e.columnY + row * e.rowY,
+        );
+        if (x >= width || y >= height || x + e.dotWidth <= 0 || y + e.dotHeight <= 0) continue;
+        (isInk(rows, column, row) ? ink : background).push({ x, y, w: e.dotWidth, h: e.dotHeight });
+      }
+    }
+    n++;
+  }
+  return { ink, background };
+}
+
+/** The cells a line between two pixels goes through. */
+export function lineCells(x1: number, y1: number, x2: number, y2: number, width: number, height: number): Box[] {
+  // Clip first (Liang–Barsky): the ends may be very far away.
+  const dx = x2 - x1, dy = y2 - y1;
+  let from = 0, to = 1;
+  for (const [step, room] of [[-dx, x1], [dx, width - 1 - x1], [-dy, y1], [dy, height - 1 - y1]] as const) {
+    if (step === 0) {
+      if (room < 0) return [];
+    } else if (step < 0) {
+      from = Math.max(from, room / step);
+    } else {
+      to = Math.min(to, room / step);
+    }
+  }
+  if (from > to) return [];
+  const cell = (at: number, step: number, t: number): number => Math.floor(Math.round(at + step * t) / CELL);
+  const ax = cell(x1, dx, from), ay = cell(y1, dy, from);
+  const bx = cell(x1, dx, to), by = cell(y1, dy, to);
+  const steps = Math.max(Math.abs(bx - ax), Math.abs(by - ay));
+  return Array.from({ length: steps + 1 }, (_, i) => {
+    const t = steps === 0 ? 0 : i / steps;
+    return { x: Math.round(ax + (bx - ax) * t) * CELL, y: Math.round(ay + (by - ay) * t) * CELL, w: CELL, h: CELL };
+  });
+}
+
+export function rectCells(x1: number, y1: number, x2: number, y2: number, width: number, height: number): Box[] {
+  return [[x1, y1, x2, y1], [x2, y1, x2, y2], [x2, y2, x1, y2], [x1, y2, x1, y1]]
+    .flatMap(([ax, ay, bx, by]) => lineCells(ax!, ay!, bx!, by!, width, height));
+}
+
+/** The symbol inside a cell, one pixel a dot. The cell itself is cleared first: it holds one symbol. */
+export function symbolDots(symbol: string, cell: Box): Box[] {
+  const rows = glyph(symbol);
+  const dots: Box[] = [];
+  for (let row = 0; row < GLYPH_HEIGHT; row++) {
+    for (let column = 0; column < GLYPH_WIDTH; column++) {
+      if (isInk(rows, column, row)) dots.push({ x: cell.x + 1 + column, y: cell.y + CELL - 1 - row, w: 1, h: 1 });
+    }
+  }
+  return dots;
+}

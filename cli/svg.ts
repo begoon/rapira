@@ -9,6 +9,7 @@
 
 import type { GfxEvent } from '../src/graphics.ts';
 import { AGAT_PALETTE } from '../src/graphics.ts';
+import { lineCells, rectCells, symbolDots, textDots, type Box } from '../src/raster.ts';
 
 export interface SvgOptions {
   width?: number;
@@ -23,6 +24,7 @@ interface State {
   originY: number;
   scaleX: number;
   scaleY: number;
+  symbol: string;
 }
 
 export function eventsToSvg(events: ReadonlyArray<GfxEvent>, opts: SvgOptions = {}): string {
@@ -30,11 +32,26 @@ export function eventsToSvg(events: ReadonlyArray<GfxEvent>, opts: SvgOptions = 
   const height = opts.height ?? 256;
   const background = opts.background ?? '#ffffff';
 
-  const s: State = { stroke: '#000000', fill: '#000000', originX: 0, originY: 0, scaleX: 1, scaleY: 1 };
+  const s: State = { stroke: '#000000', fill: '#000000', originX: 0, originY: 0, scaleX: 1, scaleY: 1, symbol: '' };
   const elems: string[] = [];
 
   const tx = (x: number): number => Math.round(s.originX + x * s.scaleX);
   const ty = (y: number): number => Math.round(s.originY + y * s.scaleY);
+
+  const boxes = (all: Box[], colour: string): void => {
+    if (all.length === 0) return;
+    const runs: Box[] = []; // neighbours in a row drawn as one, for a smaller file
+    for (const b of all) {
+      const last = runs.at(-1);
+      if (last && last.y === b.y && last.h === b.h && last.x + last.w === b.x) last.w += b.w;
+      else runs.push({ ...b });
+    }
+    elems.push(`<path fill="${colour}" d="${runs.map((b) => `M${b.x} ${b.y}h${b.w}v${b.h}h${-b.w}z`).join('')}"/>`);
+  };
+  const drawCells = (cells: Box[]): void => {
+    boxes(cells, background);
+    boxes(cells.flatMap((cell) => symbolDots(s.symbol, cell)), s.fill);
+  };
 
   for (const ev of events) {
     switch (ev.type) {
@@ -46,13 +63,16 @@ export function eventsToSvg(events: ReadonlyArray<GfxEvent>, opts: SvgOptions = 
         s.fill = s.stroke;
         break;
       case 'point':
+        if (s.symbol) { drawCells(lineCells(tx(ev.x), ty(ev.y), tx(ev.x), ty(ev.y), width, height)); break; }
         elems.push(`<rect x="${tx(ev.x)}" y="${ty(ev.y)}" width="1" height="1" fill="${s.fill}"/>`);
         break;
       case 'line':
+        if (s.symbol) { drawCells(lineCells(tx(ev.x1), ty(ev.y1), tx(ev.x2), ty(ev.y2), width, height)); break; }
         elems.push(`<line x1="${tx(ev.x1)}" y1="${ty(ev.y1)}" x2="${tx(ev.x2)}" y2="${ty(ev.y2)}" stroke="${s.stroke}" stroke-width="1"/>`);
         break;
       case 'rect': {
         const x1 = tx(ev.x1), y1 = ty(ev.y1), x2 = tx(ev.x2), y2 = ty(ev.y2);
+        if (s.symbol) { drawCells(rectCells(x1, y1, x2, y2, width, height)); break; }
         const x = Math.min(x1, x2), y = Math.min(y1, y2);
         const w = Math.abs(x2 - x1), h = Math.abs(y2 - y1);
         elems.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" stroke="${s.stroke}" fill="none"/>`);
@@ -67,6 +87,15 @@ export function eventsToSvg(events: ReadonlyArray<GfxEvent>, opts: SvgOptions = 
       case 'scale':
         s.scaleX = ev.sx; s.scaleY = ev.sy;
         break;
+      case 'symbol':
+        s.symbol = ev.symbol;
+        break;
+      case 'text': {
+        const dots = textDots(ev, width, height, (x, y) => [tx(x), ty(y)]);
+        if (ev.background !== null) boxes(dots.background, colourFromIndex(ev.background));
+        if (ev.ink !== null) boxes(dots.ink, colourFromIndex(ev.ink));
+        break;
+      }
       case 'window':
       case 'cursor':
         // No visual side-effect in this renderer.

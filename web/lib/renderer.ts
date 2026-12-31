@@ -6,6 +6,7 @@
 
 import type { GfxEvent } from '../../src/graphics.ts';
 import { AGAT_PALETTE } from '../../src/graphics.ts';
+import { lineCells, rectCells, symbolDots, textDots, type Box } from '../../src/raster.ts';
 
 interface State {
   stroke: string;
@@ -14,6 +15,7 @@ interface State {
   originY: number;
   scaleX: number;
   scaleY: number;
+  symbol: string;
 }
 
 /** Clear the canvas and return a function that draws the next events of one run. */
@@ -25,9 +27,21 @@ export function startRendering(canvas: HTMLCanvasElement): (events: ReadonlyArra
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-  const s: State = { stroke: '#000000', fill: '#000000', originX: 0, originY: 0, scaleX: 1, scaleY: 1 };
+  const s: State = { stroke: '#000000', fill: '#000000', originX: 0, originY: 0, scaleX: 1, scaleY: 1, symbol: '' };
   const tx = (x: number): number => Math.round(s.originX + x * s.scaleX) + 0.5;
   const ty = (y: number): number => Math.round(s.originY + y * s.scaleY) + 0.5;
+
+  const { width, height } = canvas;
+  const px = (x: number): number => Math.round(s.originX + x * s.scaleX);
+  const py = (y: number): number => Math.round(s.originY + y * s.scaleY);
+  const boxes = (all: Box[], colour: string): void => {
+    ctx.fillStyle = colour;
+    for (const b of all) ctx.fillRect(b.x, b.y, b.w, b.h);
+  };
+  const drawCells = (cells: Box[]): void => {
+    boxes(cells, '#ffffff');
+    boxes(cells.flatMap((cell) => symbolDots(s.symbol, cell)), s.fill);
+  };
 
   return (events) => {
     for (const ev of events) {
@@ -43,10 +57,12 @@ export function startRendering(canvas: HTMLCanvasElement): (events: ReadonlyArra
           ctx.fillStyle = s.fill;
           break;
         case 'point':
+          if (s.symbol) { drawCells(lineCells(px(ev.x), py(ev.y), px(ev.x), py(ev.y), width, height)); break; }
           ctx.fillStyle = s.fill;
           ctx.fillRect(Math.round(s.originX + ev.x * s.scaleX), Math.round(s.originY + ev.y * s.scaleY), 1, 1);
           break;
         case 'line': {
+          if (s.symbol) { drawCells(lineCells(px(ev.x1), py(ev.y1), px(ev.x2), py(ev.y2), width, height)); break; }
           ctx.strokeStyle = s.stroke;
           ctx.lineWidth = 1;
           ctx.beginPath();
@@ -60,6 +76,7 @@ export function startRendering(canvas: HTMLCanvasElement): (events: ReadonlyArra
           const y1 = Math.round(s.originY + ev.y1 * s.scaleY);
           const x2 = Math.round(s.originX + ev.x2 * s.scaleX);
           const y2 = Math.round(s.originY + ev.y2 * s.scaleY);
+          if (s.symbol) { drawCells(rectCells(x1, y1, x2, y2, width, height)); break; }
           const x = Math.min(x1, x2), y = Math.min(y1, y2);
           const w = Math.abs(x2 - x1), h = Math.abs(y2 - y1);
           ctx.strokeStyle = s.stroke;
@@ -77,6 +94,15 @@ export function startRendering(canvas: HTMLCanvasElement): (events: ReadonlyArra
         case 'scale':
           s.scaleX = ev.sx; s.scaleY = ev.sy;
           break;
+        case 'symbol':
+          s.symbol = ev.symbol;
+          break;
+        case 'text': {
+          const dots = textDots(ev, width, height, (x, y) => [px(x), py(y)]);
+          if (ev.background !== null) boxes(dots.background, paletteHex(ev.background));
+          if (ev.ink !== null) boxes(dots.ink, paletteHex(ev.ink));
+          break;
+        }
         case 'window':
         case 'cursor':
           // no visual effect in this renderer

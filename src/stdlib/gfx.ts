@@ -9,7 +9,7 @@
 import type { Env } from '../environment.ts';
 import type { GraphicsSink } from '../graphics.ts';
 import { msg } from '../messages.ts';
-import { EMPTY, rInt, type RValue } from '../values.ts';
+import { EMPTY, display, rInt, type RValue } from '../values.ts';
 import { RuntimeError } from '../errors.ts';
 
 function intArg(v: RValue, name: string, i: number): number {
@@ -78,6 +78,32 @@ export function registerGraphics(env: Env, sink: GraphicsSink): void {
 
   defineProc(env, 'МТБ', 2, ([sx, sy]) => {
     sink.emit({ type: 'scale', sx: intArg(sx!, 'МТБ', 0), sy: intArg(sy!, 'МТБ', 1) });
+  });
+
+  defineProc(env, 'СИМРИС', 1, ([s]) => {
+    if (s!.kind !== 'text' || [...s!.value].length > 1) throw new RuntimeError(msg.expects('СИМРИС', 'letterOrEmpty'));
+    sink.emit({ type: 'symbol', symbol: s!.value });
+  });
+
+  // ТКС(Хн, Ун, Хс, Ус, Хг, Уг, Хв, Ув, Рх, Ру, Цс, Цф, Т) — programmer's manual, §5.9.3.3
+  defineProc(env, 'ТКС', 13, (args) => {
+    const n = args.slice(0, 12).map((v, i) => intArg(v, 'ТКС', i));
+    const colour = (index: number): number | null => {
+      if (index === 255) return null;
+      if (index < 0 || index > 15) throw new RuntimeError(msg.badTextColour(index));
+      return index;
+    };
+    const text = args[12]!;
+    if (text.kind !== 'text' && text.kind !== 'int' && text.kind !== 'real') {
+      throw new RuntimeError(msg.expects('ТКС', 'textOrNumber'));
+    }
+    sink.emit({
+      type: 'text', text: display(text),
+      x: n[0]!, y: n[1]!, stepX: n[2]!, stepY: n[3]!,
+      columnX: n[4]!, columnY: n[5]!, rowX: n[6]!, rowY: n[7]!,
+      dotWidth: n[8]!, dotHeight: n[9]!,
+      ink: colour(n[10]!), background: colour(n[11]!),
+    });
   });
 
   defineProc(env, 'ОЧИСТИТЬ', 0, () => {

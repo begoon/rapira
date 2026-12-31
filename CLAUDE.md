@@ -6,6 +6,8 @@ Project-level notes for future Claude sessions. The TL;DR: this is a faithful in
 2. [`SPEC.md`](./SPEC.md) — what *this* implementation actually does, including documented deviations
 3. The code
 
+Where `RAPIRA.md` is brief, the programmer's manual (Фг.00031-01 33 01) often has the details: <https://sourceforge.net/p/mk72r/wiki/rapira/>. It covers the standard procedures, modules, debugging, РОБИК executors and error messages. We found it late, so existing behaviour may differ from it: for example, on the Agat y points up and `МТБ` is in 1/256ths.
+
 ## Stack
 
 - Bun for the runtime, test runner, and bundler. No Node, no Vite, no Svelte, no SvelteKit. They were ripped out — don't add them back without a strong reason.
@@ -40,6 +42,7 @@ src/                     interpreter core — pure, no I/O dependencies
   errors.ts              Pos + RapiraError subclasses
   messages.ts            every interpreter message, in Russian and English
   graphics.ts            GfxEvent typed union + sinks
+  raster.ts, font.ts     pixels of ТКС and СИМРИС, shared by the SVG and canvas renderers
   check.ts               warnings before a run: names that are never given a value
   debug.ts               step debugger commands (СТОП / ШАГ / ПУСК / ВЫХОД)
   fs.ts                  FileSystem capability + InMemoryFileSystem
@@ -187,7 +190,7 @@ Host-free natives (math, predicates, sequence ops) go in `defineNativeFns` at th
 
 These are listed in `SPEC.md`'s "Deferred from MVP" section. If you implement any of them, remove the line from the deferred list (in both languages) and the word from `UNSUPPORTED` in `src/keywords.ts`, and update the relevant numbered chapter in `SPEC.md`.
 
-- РОБИК front-end language (`[…]` predicate-set blocks, §43-46) — needs the Программистическое Руководство (Фг.00031-01 33 01) which isn't available in any archive we can reach. The `РОБИК` directive is parsed but inert.
+- РОБИК front-end language (`[…]` predicate-set blocks, §43-46) — the programmer's manual (link at the top) describes executors in §5.10.7–5.10.8; not studied yet. The `РОБИК` directive is parsed but inert.
 - Module system (`СТАРТ`, `ФИНИШ`, `ДОСТУПНО`, `МОДУЛЬ`)
 - `ЗАПЕРЕТЬ`, `ОТПЕРЕТЬ` file ops (file locks)
 - `ВВОД ИЗ ДЗУ` (Soviet disk-storage hardware concept)
@@ -196,7 +199,7 @@ These are listed in `SPEC.md`'s "Deferred from MVP" section. If you implement an
 - Hardware-bound built-ins (`АДРЧ`, `АДРЗ`, `АДРВЫЗ`, `РУЧКА`, `КНОПКА`, `ДЗУ`)
 - `ОКСИМ`, `ЭКЦВ` — read pixel/colour from a framebuffer we don't keep
 - `ВКЛ`/`ВЫКЛ`/`КАТАЛОГ`/`ЗАПУСК` — trace/shell ops with limited educational value here
-- `ТКС` (text on the graphics surface), `СИМРИС` (drawing symbol) and `РЖМ` (graphics mode) — Tier 2 work
+- `РЖМ` (graphics modes) — we have one mode; `СИМРИС` stands in for ГЦС by drawing on 8 × 8 pixel cells
 - Compound names (`А'Б`) — parsed, an error at run time
 
 ## Changelog

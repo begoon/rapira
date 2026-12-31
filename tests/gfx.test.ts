@@ -1,4 +1,6 @@
 import { describe, test, expect } from 'bun:test';
+import { eventsToSvg } from '../cli/svg.ts';
+import { glyph } from '../src/font.ts';
 import { run } from '../src/interpreter.ts';
 
 describe('graphics primitives (Agat §Appendix 3)', () => {
@@ -116,5 +118,62 @@ describe('Чертёжник (turtle extension)', () => {
       ? ЧЕРТЕЖНИК_X(), " ", ЧЕРТЕЖНИК_Y(), " ", ЧЕРТЕЖНИК_КУРС();
     `);
     expect(r.out).toBe('128 88 90\n');
+  });
+});
+
+describe('text and symbols on a drawing', () => {
+  const plain = '6, 0, 1, 0, 0, -1, 1, 1';
+  const picture = (src: string): string[] => {
+    const pixels = Array.from({ length: 256 }, () => Array<string>(256).fill('.'));
+    for (const [, d] of eventsToSvg(run(src).gfx).matchAll(/<path fill="(?!#ffffff)[^"]*" d="([^"]*)"/g)) {
+      for (const m of d!.matchAll(/M(-?\d+) (-?\d+)h(\d+)v(\d+)/g)) {
+        const [x, y, w, h] = m.slice(1).map(Number) as [number, number, number, number];
+        for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) if (pixels[j]?.[i]) pixels[j]![i] = '#';
+      }
+    }
+    return pixels.map((row) => row.join(''));
+  };
+  const at = (rows: string[], x: number, y: number, w: number, h: number): string[] =>
+    rows.slice(y, y + h).map((row) => row.slice(x, x + w));
+
+  const L = ['......', '#.....', '#.....', '#.....', '#.....', '#.....', '####..', '......'];
+
+  test('ТКС: the first two numbers are the bottom left dot', () => {
+    expect(at(picture(`ТКС(10, 20, ${plain}, 0, 255, "L");`), 10, 13, 6, 8)).toEqual(L);
+  });
+
+  test('ТКС: steps turn, mirror and stretch the text', () => {
+    expect(at(picture('ТКС(10, 13, 6, 0, 1, 0, 0, 1, 1, 1, 0, 255, "L");'), 10, 13, 6, 8)).toEqual(L.toReversed());
+    const big = at(picture('ТКС(10, 40, 12, 0, 2, 0, 0, -2, 2, 2, 0, 255, "L");'), 10, 26, 12, 16);
+    expect(big).toEqual(L.flatMap((row) => { const wide = row.replace(/./g, '$&$&'); return [wide, wide]; }));
+  });
+
+  test('ТКС: the background fills the rest, and 255 draws nothing', () => {
+    expect(at(picture(`ТКС(10, 20, ${plain}, 1, 4, "L");`), 10, 13, 6, 8).join('')).toBe('#'.repeat(48));
+    expect(picture(`ТКС(10, 20, ${plain}, 255, 255, "L");`).join('')).not.toContain('#');
+  });
+
+  test('ТКС takes numbers, and rejects a wrong colour or kind', () => {
+    expect(run(`ТКС(0, 0, ${plain}, 0, 255, 42);`).gfx[0]).toMatchObject({ type: 'text', text: '42', background: null });
+    expect(() => run(`ТКС(0, 0, ${plain}, 16, 255, "а");`)).toThrow('ТКС: цвет 16');
+    expect(() => run(`ТКС(0, 0, ${plain}, 0, 255, <1>);`)).toThrow('ТКС ожидает текст или число');
+  });
+
+  test('СИМРИС fills the cells a line passes, until it is given an empty text', () => {
+    const rows = picture('СИМРИС("L"); ЛИН(0, 0, 23, 0); СИМРИС(""); ЛИН(0, 100, 50, 100);');
+    expect(at(rows, 0, 0, 24, 8)).toEqual(L.map((row) => `.${row}.`.repeat(3)));
+    expect(rows.slice(8).join('')).not.toContain('#');
+  });
+
+  test('СИМРИС: a cell holds one symbol, and far ends are clipped', () => {
+    expect(run('СИМРИС("L"); ЛИН(-1000000000, 5, 1000000000, 5);').gfx).toHaveLength(2);
+    expect(at(picture('СИМРИС("L"); ЛИН(-1000000000, 5, 1000000000, 5);'), 0, 0, 256, 8)).toEqual(L.map((row) => `.${row}.`.repeat(32)));
+    expect(() => run('СИМРИС("аб");')).toThrow('СИМРИС ожидает текст из одной литеры или пустой');
+  });
+
+  test('every letter has a shape of its own', () => {
+    const letters = [...'АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯабвгдеёжзийклмнопрстуфхцчшщъыьэюя'];
+    expect(new Set(letters.map((c) => glyph(c).join())).size).toBe(letters.length);
+    expect(glyph('漢')).toEqual(glyph('字')); // an empty box
   });
 });

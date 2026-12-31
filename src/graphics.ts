@@ -20,7 +20,22 @@ export type GfxEvent =
   | { type: 'cursor'; x: number; y: number }
   | { type: 'origin'; x: number; y: number }
   | { type: 'scale'; sx: number; sy: number }
+  | { type: 'symbol'; symbol: string }   // draw with it; '' for dots again
+  | TextEvent
   | SoundEvent;
+
+/** ТКС. Colours are palette indices, or null for no colour. */
+export interface TextEvent {
+  type: 'text';
+  text: string;
+  x: number; y: number;               // the bottom left dot of the first symbol
+  stepX: number; stepY: number;       // from one symbol to the next
+  columnX: number; columnY: number;   // from one column of a symbol to the next
+  rowX: number; rowY: number;         // from one row to the one above it
+  dotWidth: number; dotHeight: number;
+  ink: number | null;
+  background: number | null;
+}
 
 /** From ЗВОН and ЗВУК. Renderers ignore them; the playground plays them. */
 export type SoundEvent =

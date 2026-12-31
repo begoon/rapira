@@ -4,6 +4,12 @@ What changed for people who use Rapira, on the command line (`npx rapira`) and a
 
 ## Unreleased
 
+### Added
+
+- `ТКС` writes text on a drawing in any size, slant and direction, as in the 1985 programmer's manual.
+- `СИМРИС` makes points, lines, rectangles and the turtle draw with a symbol.
+- A bar chart with labels among the examples.
+
 ## 0.8.0 — 2026-12-31
 
 ### Added

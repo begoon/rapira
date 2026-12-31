@@ -308,11 +308,31 @@ Graphics (emit events to host `GraphicsSink` — see *Graphics architecture* bel
 | `ЛИН(Кх1, Ку1, Кх2, Ку2)`     | draw line                     |
 | `ПРЯМ(Кх1, Ку1, Кх2, Ку2)`    | draw rectangle (stroke)       |
 | `ОБЛ(Кх, Ку)`                 | flood-fill area from point    |
+| `СИМРИС(Л)`                   | draw points, lines and rectangles with a symbol, see below |
+| `ТКС(Хн, Ун, Хс, Ус, Хг, Уг, Хв, Ув, Рх, Ру, Цс, Цф, Т)` | draw text, see below |
 | `ОЧИСТИТЬ()`                  | clear surface (our addition)  |
+
+**Text on a drawing — `ТКС`**. Works as in the programmer's manual (§5.9.3.3). A symbol is a matrix 6 dots wide and 8 high. Dot *i* of row *j*, counting columns from the left and rows from the bottom, in symbol number *N* is at
+
+```text
+Х = Хн + (N - 1) * Хс + (i - 1) * Хг + (j - 1) * Хв
+У = Ун + (N - 1) * Ус + (i - 1) * Уг + (j - 1) * Ув
+```
+
+and is drawn as a rectangle `Рх` by `Ру` pixels: in colour `Цс` if it belongs to the symbol, in `Цф` if it is background. Colour 255 means "don't draw". So text can be stretched, slanted, mirrored or vertical. Here y points down, so upright text needs a negative `Ув`. The last argument may also be a number (our addition).
+
+```rapira
+(* обычная надпись: чёрная, без фона *)
+ТКС(20, 40,  6, 0,  1, 0,  0, -1,  1, 1,  0, 255, "Привет!");
+(* вдвое крупнее, белым по синему *)
+ТКС(20, 80,  12, 0,  2, 0,  0, -2,  2, 2,  15, 4, "Привет!");
+```
+
+**Drawing with a symbol — `СИМРИС`**. On the Agat this worked in the modes where the screen is made of symbols, such as ГЦС with 32 × 32 of them. We have a single mode, so after `СИМРИС("*")` the commands `ТЧК`, `ЛИН`, `ПРЯМ` and the turtle fill the 8 × 8 pixel cells they pass through with that symbol. Coordinates are still in pixels, and a cell holds one symbol, the last one. `СИМРИС("")` goes back to dots (our addition).
 
 ## Чертёжник — turtle extension (this implementation)
 
-The original *Школьница* system included a turtle-style executor called **Чертёжник** ("Draftsman") accessed through the РОБИК front-end language. The full РОБИК meta-grammar lives in the Школьница programmer's manual (Фг.00031-01 33 01) which is not in any archive we can reach — so we do **not** implement the РОБИК language itself. (The `РОБИК` directive is parsed but is currently inert.)
+The original *Школьница* system included a turtle-style executor called **Чертёжник** ("Draftsman") accessed through the РОБИК front-end language. РОБИК and its executors are described in the programmer's manual (Фг.00031-01 33 01, §5.10.7–5.10.8, [a copy](https://sourceforge.net/p/mk72r/wiki/rapira/)). We do **not** implement the РОБИК language itself. (The `РОБИК` directive is parsed but is currently inert.)
 
 Instead, we expose the Чертёжник executor as ordinary Rapira procedures. The turtle keeps internal `(x, y, heading, pen)` state and desugars its commands into `line` events on the same graphics stream as `ЛИН`. Default state: at canvas centre `(128, 128)`, heading `0°` (up), pen down. Angles in degrees, clockwise.
 
@@ -357,6 +377,8 @@ type GfxEvent =
   | { type: 'line',   x1: number, y1: number, x2: number, y2: number }
   | { type: 'rect',   x1: number, y1: number, x2: number, y2: number }
   | { type: 'fill',   x: number, y: number }
+  | { type: 'symbol', symbol: string }    // СИМРИС; '' for dots again
+  | { type: 'text', … }                    // ТКС, see src/graphics.ts
   | { type: 'beep' }                     // ЗВОН
   | { type: 'tone',   freqHz: number, durationMs: number };  // ЗВУК
 ```
@@ -365,7 +387,7 @@ The playground plays sounds when a program is started with the Run or Step butto
 
 Hosts (CLI → SVG; web → `<canvas>`) consume the stream. The Agat colour palette (16 indexed colours of Агат-9 in high-resolution mode) is mapped to RGB in the host.
 
-Default canvas is 256 × 256 (Агат-7 high-res), origin top-left, y-down — the host normalises Agat's bottom-left native convention.
+Default canvas is 256 × 256 (Агат-7 high-res), origin top-left, y-down. On the Agat the origin was bottom-left with y up, so a drawing program from the 1980s comes out upside down here.
 
 ## File I/O
 
@@ -456,7 +478,7 @@ Reading a name that has no value gives `.пусто` (§2.4), so a misspelled na
 - `РУЧКА`, `КНОПКА` (game paddles)
 - `АДРЧ`, `АДРЗ`, `АДРВЫЗ` (memory and machine code)
 - `ОКСИМ`, `ЭКЦВ` (reading the screen back)
-- `РЖМ`, `СИМРИС`, `ТКС` (graphics modes, drawing with symbols, text on the drawing)
+- `РЖМ` (graphics modes)
 - Compound names such as `А'Б` (accepted by the parser, an error when used)
 
 Using one of these words is an error that says it is not supported, with two exceptions noted above: `НА БУМАГУ`, and the directive `РОБИК`, which has no effect. They can still be used as names of your own.
