@@ -10,10 +10,10 @@ The keywords are in Russian, so each section explains the ones it uses. The [glo
 
 ```rapira-run
 ВЫВОД: "Здравствуй, мир!";
-? "Дважды два — ", 2 * 2;
+? "Дважды два —", 2 * 2;
 ```
 
-`ВЫВОД:` ("output") prints its values one after another and ends the line. `?` is the short form. Statements are separated by semicolons, and you can break lines wherever you like.
+`ВЫВОД:` ("output") prints its values one after another and ends the line. A number gets a space before it. `?` is the short form. Statements are separated by semicolons, and you can break lines wherever you like.
 
 Case doesn't matter: `ВЫВОД`, `Вывод` and `вывод` are the same word. Comments go between `(*` and `*)`.
 
@@ -23,7 +23,7 @@ Case doesn't matter: `ВЫВОД`, `Вывод` and `вывод` are the same wo
 6 -> ШИРИНА;
 7 -> ВЫСОТА;
 ШИРИНА * ВЫСОТА -> ПЛОЩАДЬ;
-? "Площадь: ", ПЛОЩАДЬ;
+? "Площадь:", ПЛОЩАДЬ;
 "теперь это текст" -> ПЛОЩАДЬ;
 ? ПЛОЩАДЬ;
 ```
@@ -84,7 +84,7 @@ Comparisons are `=`, `/=` (not equal), `<`, `<=`, `>` and `>=`. Combine them wit
 ? "";
 
 ДЛЯ К ОТ 1 ДО 10 ШАГ 3 ::
-   ? К, " в квадрате — ", К ** 2
+   ? К, " в квадрате —", К ** 2
 ВСЕ;
 
 ДЛЯ БУКВА ИЗ "ДОМ" ::
@@ -111,7 +111,7 @@ All four loops have the same shape: a header, `::`, the body and `ВСЕ`.
 
 ```rapira-run
 "РАПИРА" -> С;
-? С[1], " ", С[2:4], " ", #С;
+? С[1], " ", С[2:4], #С;
 ? С + "!";
 
 <"Синий", "Голубой", "Зелёный"> -> ЦВЕТА;
@@ -152,7 +152,7 @@ A dot reaches a field of a record. The 1985 description writes the record bracke
 
 ```rapira-run
 ФУНК ФАКТ (Н);
-   ИМЕНА: Р;
+   ИМЕНА: Р, К;
    1 -> Р;
    ДЛЯ К ОТ 1 ДО Н ::
       Р * К -> Р
@@ -164,7 +164,7 @@ A dot reaches a field of a record. The 1985 description writes the record bracke
 ? ФАКТ(30);
 ```
 
-`ФУНК` starts a function, `КНЦ` ends it and `ИМЕНА:` lists its local names. The result comes from `РЕЗ:` at the very end.
+`ФУНК` starts a function, `КНЦ` ends it and `ИМЕНА:` lists its local names, loop variables included. A name that isn't listed is shared with the whole program. The result comes from `РЕЗ:` at the very end.
 
 In a procedure (`ПРОЦ`), an arrow on each parameter shows which way the data flows:
 
@@ -193,7 +193,7 @@ In a procedure (`ПРОЦ`), an arrow on each parameter shows which way the data
 ? Х, " ", У;
 
 РАЗДЕЛИТЬ(17, 5, Ч, О);
-? Ч, " и ", О, " в остатке";
+? Ч, " и", О, " в остатке";
 ```
 
 A call always needs its brackets, even with no parameters: `СТАРТОВАТЬ()`. `ВЫХОД` ("exit") leaves the whole procedure, not just the loop.
@@ -210,7 +210,7 @@ A call always needs its brackets, even with no parameters: `СТАРТОВАТЬ
 ВВОД ТЕКСТОВ: ИМЯ;
 ПРИГЛ("Сколько тебе лет? ");
 ВВОД: ЛЕТ;
-? ИМЯ, ", через год тебе будет ", ЛЕТ + 1;
+? ИМЯ, ", через год тебе будет", ЛЕТ + 1;
 ```
 
 `ВВОД ТЕКСТОВ:` reads a line as text, while `ВВОД:` recognises a number in it. `ПРИГЛ` sets the prompt. On this site you write the input lines in advance, in the box under the program.

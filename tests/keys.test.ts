@@ -19,7 +19,7 @@ describe('КЛАВ and НАЖАТО', () => {
 
   test('НАЖАТО gives empty text when no key was pressed', () => {
     const src = '0 -> Н; ПОКА НАЖАТО() = "" :: Н + 1 -> Н ВСЕ; ? Н, "[", НАЖАТО(), "]";';
-    expect(runWithKeys(src, ['', '', 'q'])).toBe('2[]\n');
+    expect(runWithKeys(src, ['', '', 'q'])).toBe(' 2[]\n');
   });
 
   test('a host that can not read keys says so', () => {
@@ -40,7 +40,7 @@ describe('КЛАВ and НАЖАТО', () => {
 
   test('piped input is read a character at a time, and ВВОД goes on from there', () => {
     const r = spawnSync('bun', ['run', './cli/index.ts', 'tests/keys.rap'], { encoding: 'utf8', input: 'ыb\n42\n', timeout: 4000 });
-    expect(r.stdout).toBe('ыb10\n42.пусто[]\n');
+    expect(r.stdout).toBe('ыb 10\n 42.пусто[]\n');
   });
 });
 

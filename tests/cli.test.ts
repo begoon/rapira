@@ -21,9 +21,9 @@ describe('CLI', () => {
   test('runs factorial example', () => {
     const r = runCli(['examples/factorial.rap']);
     expect(r.code).toBe(0);
-    expect(r.stdout).toContain('ФАКТ(0) = 1');
-    expect(r.stdout).toContain('ФАКТ(5) = 120');
-    expect(r.stdout).toContain('ФАКТ(7) = 5040');
+    expect(r.stdout).toContain('Факториал 0 равен 1\n');
+    expect(r.stdout).toContain('Факториал 5 равен 120\n');
+    expect(r.stdout).toContain('Факториал 7 равен 5040\n');
   });
 
   test('--svg writes SVG with line events from turtle square', () => {
@@ -73,7 +73,7 @@ describe('CLI', () => {
       const program = join(dir, 'input.rap');
       writeFileSync(program, 'ВВОД: А, Б; ? А, " ", Б;');
       const r = spawnSync('bun', ['run', CLI, program], { encoding: 'utf8', input: '5\n', timeout: 4000 });
-      expect(r.stdout).toBe('5 .пусто\n');
+      expect(r.stdout).toBe(' 5 .пусто\n');
     } finally {
       rmSync(dir, { recursive: true });
     }
@@ -125,7 +125,7 @@ describe('bundled CLI under Node', () => {
         ЕСЛИ Н = 0 ТО 0 -> Р ИНАЧЕ Н + С(Н - 1) -> Р ВСЕ
       РЕЗ: Р КНЦ;
       ? С(10000);`)]);
-    expect(r.stdout).toBe('50005000\n');
+    expect(r.stdout).toBe(' 50005000\n');
     expect(r.status).toBe(0);
   });
 
@@ -137,7 +137,7 @@ describe('bundled CLI under Node', () => {
 
   test('reads stdin after writing the prompt, and keeps exit codes', () => {
     const r = node([program('input.rap', 'ПРИГЛ("? "); ВВОД: А; ? А * 2;')], '21\n');
-    expect(r.stdout).toBe('? 42\n');
+    expect(r.stdout).toBe('?  42\n');
     expect(r.status).toBe(0);
     expect(node(['--bad']).status).toBe(2);
   });
@@ -145,7 +145,7 @@ describe('bundled CLI under Node', () => {
   test('--debug steps through a program; errors in commands and in the program are told apart', () => {
     const path = program('debug.rap', 'ФУНК Ф(А);\nРЕЗ: 1 / А КНЦ;\n5 -> Х;\n? Х;');
     const r = node([path, '--debug'], '\n? 1 / 0\n? Ф(0)\nимена\n6 -> Х\nПУСК\n');
-    expect(r.stdout).toBe('6\n');
+    expect(r.stdout).toBe(' 6\n');
     expect(r.stderr).toContain(`${path}:3\n  5 -> Х;`);
     expect(r.stderr).toContain('Деление на 0\n  ? 1 / 0\n      ^');
     expect(r.stderr).toContain(`${path}:2:8: Деление на 0`);
@@ -155,7 +155,7 @@ describe('bundled CLI under Node', () => {
 
   test('СТОП does not take piped data for commands', () => {
     const r = node([program('stop.rap', 'СТОП; ВВОД: А; ? А;')], '7\n');
-    expect(r.stdout).toBe('СТОП\n7\n');
+    expect(r.stdout).toBe('СТОП\n 7\n');
   });
 
   describe('files survive', () => {
@@ -214,7 +214,7 @@ describe('bundled CLI under Node', () => {
 
   test('- reads the program from stdin', () => {
     const r = node(['-'], 'ВВОД: А;\n? 2 ** 3, А;\n? 1 / 0;');
-    expect(r.stdout).toBe('8.пусто\n');
+    expect(r.stdout).toBe(' 8.пусто\n');
     expect(r.stderr).toBe('<stdin>:3:5: Деление на 0\n  ? 1 / 0;\n      ^\n');
     expect(r.status).toBe(1);
     expect(node(['-', '--debug'], '? 1;').status).toBe(2);
@@ -224,7 +224,7 @@ describe('bundled CLI under Node', () => {
     const path = program('en.rap', 'ПРОЦ П(А);\n? А, СУМА КНЦ;\n1 -> СУММА;\nП(1);\n? 1 / 0;');
     for (const args of [['--lang', 'en'], ['--lang=en']]) {
       const r = node([path, '--debug', ...args], 'ШАГ\nШАГ\nИМЕНА\n? #5\nПУСК\n');
-      expect(r.stdout).toBe('1.пусто\n');
+      expect(r.stdout).toBe(' 1.пусто\n');
       expect(r.stderr).toContain(`${path}:2:6: warning: “СУМА” is never given a value; did you mean “СУММА”?`);
       expect(r.stderr).toContain('debug> ');
       expect(r.stderr).toContain(`${path}:2 in П`);

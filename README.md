@@ -8,7 +8,7 @@ A TypeScript / Bun interpreter for **РАПИРА** — the Soviet educational p
 
 ```rapira
 ФУНК ФАКТ (Н);
-   ИМЕНА: Р;
+   ИМЕНА: Р, И;
    1 -> Р;
    ДЛЯ И ОТ 1 ДО Н ::
       Р * И -> Р
@@ -17,7 +17,7 @@ A TypeScript / Bun interpreter for **РАПИРА** — the Soviet educational p
 КНЦ;
 
 ДЛЯ Н ОТ 0 ДО 6 ::
-   ? "ФАКТ(", Н, ") = ", ФАКТ(Н)
+   ? "Факториал", Н, " равен", ФАКТ(Н)
 ВСЕ;
 ```
 

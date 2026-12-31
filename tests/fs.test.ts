@@ -46,7 +46,7 @@ describe('File I/O', () => {
       ЗАКРЫТЬ Ф;
       ? А + Б + В;
     `, { 'nums.txt': '10 20 12\n' });
-    expect(r.out).toBe('42\n');
+    expect(r.out).toBe(' 42\n');
   });
 
   test('round trip: write then read back through the same FileSystem', () => {
@@ -110,7 +110,7 @@ describe('File I/O', () => {
       ЗАКРЫТЬ Ф;
     `, { 'in.txt': 'abc\ndef\n' });
     // start → 1; after reading "abc\n" (4 chars) → 5; after seek to 1 → 1
-    expect(r.out).toBe('1\n5\n1\n');
+    expect(r.out).toBe(' 1\n 5\n 1\n');
   });
 
   test('ПОЗИЦИЯ past EOF stops at the end', () => {
@@ -183,7 +183,7 @@ describe('Output formatters', () => {
   }
 
   test('precision on real', () => {
-    expect(run('? 3.14159 : 0 : 2;')).toBe('3.14\n');
+    expect(run('? 3.14159 : 0 : 2;')).toBe(' 3.14\n');
   });
 
   test('width + precision pads with spaces', () => {
@@ -199,11 +199,11 @@ describe('Output formatters', () => {
   });
 
   test('precision 0 on real rounds to integer-shaped string', () => {
-    expect(run('? 3.7 : 0 : 0;')).toBe('4\n');
+    expect(run('? 3.7 : 0 : 0;')).toBe(' 4\n');
   });
 
   test('precision on integer applies toFixed', () => {
-    expect(run('? 42 : 0 : 3;')).toBe('42.000\n');
+    expect(run('? 42 : 0 : 3;')).toBe(' 42.000\n');
   });
 
   test('mixed items keep their per-item formatting', () => {
@@ -215,10 +215,10 @@ describe('Output formatters', () => {
 describe('File cursor', () => {
   test('ВВОД ДАННЫХ skips blank lines instead of treating them as EOF', () => {
     const r = runWithFs(
-      'ОТКРЫТЬ "in.txt" КАК Ф; ВВОД ИЗ ФАЙЛА Ф ДАННЫХ : А, Б; ? А, " ", Б;',
+      'ОТКРЫТЬ "in.txt" КАК Ф; ВВОД ИЗ ФАЙЛА Ф ДАННЫХ : А, Б; ? А, Б;',
       { 'in.txt': '1\n\n2\n\n' },
     );
-    expect(r.out).toBe('1 2\n');
+    expect(r.out).toBe(' 1 2\n');
   });
 
   test('writes after ПОЗИЦИЯ overwrite at the cursor and advance it', () => {
@@ -230,7 +230,7 @@ describe('File cursor', () => {
       ВЫВОД В ФАЙЛ Ф БПС : "Z123";
       ЗАКРЫТЬ Ф;
     `, { 'f.txt': 'abcdef' });
-    expect(r.out).toBe('5\n');
+    expect(r.out).toBe(' 5\n');
     expect(r.fs.snapshot().get('f.txt')).toBe('abXYZ123');
   });
 
@@ -243,12 +243,12 @@ describe('File cursor', () => {
 describe('Optional parts of file statements', () => {
   test('ОТКРЫТЬ имя opens the file called that, spelled as written', () => {
     const r = runWithFs('ОТКРЫТЬ Данные; ВВОД ИЗ ФАЙЛА ДАННЫЕ: А; ? А;', { 'Данные': '42\n', 'ДАННЫЕ': 'не тот' });
-    expect(r.out).toBe('42\n');
+    expect(r.out).toBe(' 42\n');
   });
 
   test('ОТКРЫТЬ путь КАК имя still takes the path from an expression', () => {
     const r = runWithFs('"a.txt" -> П; ОТКРЫТЬ П КАК Ф; ВВОД ИЗ ФАЙЛА Ф: А; ? А;', { 'a.txt': '1' });
-    expect(r.out).toBe('1\n');
+    expect(r.out).toBe(' 1\n');
   });
 
   test('ОТКРЫТЬ with only a path needs КАК', () => {
@@ -260,7 +260,7 @@ describe('Optional parts of file statements', () => {
       'ОТКРЫТЬ "a.txt" КАК Ф; ВВОД ИЗ Ф: А; ВВОД ИЗ Ф ТЕКСТОВ: Б; ВВОД ИЗ Ф ДАННЫХ: В; ? А, "|", Б, "|", В;',
       { 'a.txt': '1\nдва слова\n3\n' },
     );
-    expect(r.out).toBe('1|два слова|3\n');
+    expect(r.out).toBe(' 1|два слова| 3\n');
   });
 
   test('ЗАКРЫТЬ without a name closes every open file, also before ВСЕ', () => {
@@ -322,7 +322,7 @@ describe('naming a file, as in the 1985 text', () => {
   const read = (src: string): string => runWithFs(`ОТКРЫТЬ "a.txt" КАК Ф; ${src}`, { 'a.txt': 'абвг' }).out;
 
   test('КФ(Ф) and ЧТФ(Ф, N) take the name itself, or its text in any case', () => {
-    expect(read('? ЧТФ(Ф, 2), ЧТФ("ф", 1), ПОЗИЦИЯ_В(Ф), КФ(Ф);')).toBe('абв4Н\n');
+    expect(read('? ЧТФ(Ф, 2), ЧТФ("ф", 1), ПОЗИЦИЯ_В(Ф), КФ(Ф);')).toBe('абв 4Н\n');
     expect(read('5 -> Ф; ? ЧТФ(Ф, 2);')).toBe('аб\n');       // a variable of the same name
     expect(read('"Ф" -> ИМЯ; ? ЧТФ(ИМЯ, 2);')).toBe('аб\n'); // a variable holding the name
   });

@@ -162,6 +162,8 @@ A slice `[a:b]` needs `1 ≤ a ≤ b ≤ length`. A value assigned to it must ha
 ВЫВОД : Х:10:3 , А , Б:5 ;   (* per-item width and precision *)
 ```
 
+A number has a space before it, so `? 2**10, 7;` prints ` 1024 7`. With a width it has none if it fits: `12345:5` is `12345`. Inside tuples, sets and records there are no extra spaces. This also applies to output to a file.
+
 `БПС` ("без перевода строки") suppresses the trailing newline. An empty list, `?;` or `ВЫВОД:;`, prints an empty line; the `;` is required, because `? ВСЕ` would print the name `ВСЕ`.
 
 Real numbers from 10¹⁵ up that have a fraction, all real numbers from 10²¹ up, and those below 0.0001 are printed with an exponent, as on the Agat: `0.9227Е126`, `0.15Е-06`.
@@ -230,11 +232,13 @@ The function body is followed by a **trailing `РЕЗ:` predicate** specifying t
 
 Functions take only input parameters (§42).
 
+**Names** (manual, 5.5.4). Parameters and the names in `ИМЕНА` belong to the call. Any other name is global, also when the routine is the first to assign to it or uses it as a loop variable. (In the manual, a name that is not in `ИМЕНА` may also belong to the calling routine. Here it never does.)
+
 ### Example
 
 ```rapira
 ФУНК ФАКТ (Н) ;
-   ИМЕНА: Р ;
+   ИМЕНА: Р, И ;
    1 -> Р ;
    ДЛЯ И ОТ 1 ДО Н ::
       Р * И -> Р

@@ -18,7 +18,7 @@ function exec(src: string, input: string[] = []): BufferedHost {
 describe('tier 1 built-ins', () => {
   test('ABS Latin alias matches АБС', () => {
     const h = exec('? ABS(-7); ? АБС(-7);');
-    expect(h.out).toBe('7\n7\n');
+    expect(h.out).toBe(' 7\n 7\n');
   });
 
   test('ПАУЗА records duration on the host (tests do not actually sleep)', () => {
@@ -45,7 +45,7 @@ describe('tier 1 built-ins', () => {
     `, ['10 20']);
     // The prompt is written ahead of the read; tokens come from the input
     // buffer so the prompt appears once (the input was buffered as one line).
-    expect(h.out).toBe('? 30\n');
+    expect(h.out).toBe('?  30\n');
   });
 
   test('ПРИГЛ does not leak into ВВОД ИЗ ФАЙЛА', () => {
@@ -61,7 +61,7 @@ describe('tier 1 built-ins', () => {
       ЗАКРЫТЬ Ф;
       ? Х;
     `)));
-    expect(h.out).toBe('42\n'); // no ">>> " leak
+    expect(h.out).toBe(' 42\n'); // no ">>> " leak
   });
 
   test('ПАУЗА(0) is a no-op (still records, but value is 0)', () => {

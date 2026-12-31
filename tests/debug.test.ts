@@ -42,7 +42,7 @@ describe('debugger', () => {
   test('СТОП pauses, ПУСК carries on to the next one', () => {
     const r = debug(PROGRAM, ['ПУСК', 'пуск;']);
     expect(r.pauses).toEqual(['3 П', '3 П']);
-    expect(r.out).toBe('в П 1\nв П 2\nконец\n');
+    expect(r.out).toBe('в П  1\nв П  2\nконец\n');
   });
 
   test('ШАГ goes line by line, into procedures and round loops', () => {
@@ -59,12 +59,12 @@ describe('debugger', () => {
   });
 
   test('ВЫХОД abandons the whole program, not just the procedure', () => {
-    expect(debug(PROGRAM, ['ВЫХОД']).out).toBe('в П 1\n');
+    expect(debug(PROGRAM, ['ВЫХОД']).out).toBe('в П  1\n');
   });
 
   test('names can be read and changed in the paused scope', () => {
     const src = '1 -> Х;\nПРОЦ П(А);\n  СТОП;\n  ? А, " ", Х\nКНЦ;\nП(5);';
-    expect(debug(src, ['? А;', '7 -> А', '8 -> Х; ? "ok"', 'ПУСК']).out).toBe('5\nok\n7 8\n');
+    expect(debug(src, ['? А;', '7 -> А', '8 -> Х; ? "ok"', 'ПУСК']).out).toBe(' 5\nok\n 7  8\n');
   });
 
   test('a routine called at a pause runs without pausing', () => {
@@ -88,11 +88,11 @@ describe('debugger', () => {
   test('without a debugger СТОП prints itself and the program goes on', () => {
     const host = new BufferedHost();
     runWith('СТОП; ? 1;', host);
-    expect(host.out).toBe('СТОП\n1\n');
+    expect(host.out).toBe('СТОП\n 1\n');
   });
 
   test('ПУСК and ШАГ have no effect in a program, and ШАГ still works in loops', () => {
-    expect(debug('ШАГ; ПУСК; ДЛЯ Ю ОТ 1 ДО 3 ШАГ 2 :: ? Ю ВСЕ;', []).out).toBe('1\n3\n');
+    expect(debug('ШАГ; ПУСК; ДЛЯ Ю ОТ 1 ДО 3 ШАГ 2 :: ? Ю ВСЕ;', []).out).toBe(' 1\n 3\n');
   });
 
   test('long values and call chains are shortened', () => {

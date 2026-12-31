@@ -101,6 +101,10 @@ Implementation A1.3 (the one the spec describes) is case-insensitive. Identifier
 
 Records use the international currency sign `¤`. On Soviet КОИ-8 hardware the `$` glyph slot was remapped to `¤`, so `<$ … $>` is accepted as the ASCII-keyboard alias. Both produce identical AST.
 
+### Names in routines, spaces before numbers
+
+`Env.set` gives a new name to the global scope; a routine owns only its parameters and `ИМЕНА`, so use `declare` for those. `ВЫВОД` puts a space before a top-level number (`displayItem` in `src/values.ts`): in tests and examples write `? "А =", А`, and expect ` 5\n` from `? 5`.
+
 ### FileSystem is a host capability, not core
 
 `Host.fs?: FileSystem` is optional. Three implementations:

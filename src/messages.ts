@@ -218,9 +218,10 @@ export const msg = {
     `ПОВТОР ожидает число не меньше 0 (получено: ${n})`,
     `ПОВТОР expects a number that is not below 0 (got: ${n})`,
   ),
-  loopVariableProtected: (name: string) => say(
-    `«${name}» — переменная цикла ДЛЯ, менять её внутри цикла нельзя`,
-    `“${name}” is the variable of a ДЛЯ loop and can't be changed inside it`,
+  /** `outside`: the loop is not in the routine that tries, but in one that called it. */
+  loopVariableProtected: (name: string, outside: boolean) => say(
+    `«${name}» — переменная цикла ДЛЯ, менять её внутри цикла нельзя${outside ? '; своё имя для процедуры объявите в ИМЕНА' : ''}`,
+    `“${name}” is the variable of a ДЛЯ loop and can't be changed inside it${outside ? '; list the name in ИМЕНА to give the routine its own' : ''}`,
   ),
   parameterProtected: (name: string) => say(
     `«${name}» — входной параметр, менять его нельзя: возьмите другое имя или параметр <=>`,

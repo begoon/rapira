@@ -16,10 +16,10 @@ describe('tuples keep value semantics', () => {
     ['an element of another tuple', `${OWNED} <Т, Т> -> К; 9 -> Т[1]; 8 -> К[1][1]; ? К, Т;`, '<<8, 2, 3>, <1, 2, 3>><9, 2, 3>\n'],
     ['rows taken out of a table', '<<1>, <2>> -> Т; 5 -> Т[1][1]; Т[1] -> Р; 6 -> Т[1][1]; 7 -> Р[1]; ? Т, Р;', '<<6>, <2>><7>\n'],
     ['a row shared through a slice', '<<1>, <2>> -> Т; 5 -> Т[1][1]; Т[1:1] -> К; 6 -> Т[1][1]; ? К;', '<<5>>\n'],
-    ['a loop over a tuple being changed', `${OWNED} ДЛЯ Х ИЗ Т :: 0 -> Т[3]; Т + <7> -> Т; ? БПС Х ВСЕ; ? Т;`.replace('? БПС Х', '? Х'), '1\n2\n3\n<1, 2, 0, 7, 7, 7>\n'],
+    ['a loop over a tuple being changed', `${OWNED} ДЛЯ Х ИЗ Т :: 0 -> Т[3]; Т + <7> -> Т; ? Х ВСЕ; ? Т;`, ' 1\n 2\n 3\n<1, 2, 0, 7, 7, 7>\n'],
     ['an argument', `ПРОЦ П(А); ИМЕНА: Б; А -> Б; 9 -> Б[1]; 8 -> Б[2] КНЦ; ${OWNED} П(Т); ? Т;`, '<1, 2, 3>\n'],
     ['an in-out argument', `ПРОЦ П(<=>А); 9 -> А[1]; А -> К КНЦ; ${OWNED} П(Т); 5 -> Т[1]; ? Т;`, '<5, 2, 3>\n'],
-    ['an index that changes the tuple', `ФУНК Ф(); 9 -> Т[1] РЕЗ: 1 КНЦ; ${OWNED} ? Т[Ф()], Т[1];`, '19\n'],
+    ['an index that changes the tuple', `ФУНК Ф(); 9 -> Т[1] РЕЗ: 1 КНЦ; ${OWNED} ? Т[Ф()], Т[1];`, ' 1 9\n'],
     ['an operand that changes the tuple', `ФУНК Ф(); 9 -> Т[1] РЕЗ: <4> КНЦ; ${OWNED} Т + Ф() -> Т; ? Т;`, '<1, 2, 3, 4>\n'],
   ];
   for (const [name, src, expected] of cases) {
@@ -37,7 +37,7 @@ describe('tuples keep value semantics', () => {
     expect(out(`<> -> Т; 100000 -> Н;
       ДЛЯ И ОТ 1 ДО Н :: Т + <И> -> Т ВСЕ;
       ДЛЯ И ОТ 2 ДО Н :: Т[И] + Т[И - 1] -> Т[И] ВСЕ;
-      ? #Т, " ", Т[Н];`)).toBe('100000 5000050000\n');
+      ? #Т, Т[Н];`)).toBe(' 100000 5000050000\n');
     expect(performance.now() - t0).toBeLessThan(3000); // about 19 s when every step copied
   });
 });

@@ -161,18 +161,16 @@ function exponential(n: number): string {
   return `${n < 0 ? '-' : ''}0.${mantissa.replace('.', '')}Е${e < 0 ? '-' : ''}${String(Math.abs(e)).padStart(2, '0')}`;
 }
 
-/** Apply :width:precision formatting (§28). Best-effort, matches Agat spirit. */
-export function displayFormatted(v: RValue, width: number | null, precision: number | null): string {
-  let s: string;
-  if (precision !== null && (v.kind === 'int' || v.kind === 'real')) {
-    s = v.kind === 'real' ? (Math.abs(v.value) < MAX_FIXED ? v.value.toFixed(precision) : display(v))
-      : precision > 0 ? `${v.value}.${'0'.repeat(precision)}`
-      : String(v.value);
-  } else {
-    s = display(v);
+/** An item of ВЫВОД, with its `:width:precision` if any (manual, 5.3.10). A number has a space
+ *  before it, which keeps it apart from its neighbour, unless it fits the width given. */
+export function displayItem(v: RValue, width: number | null, precision: number | null): string {
+  if (v.kind !== 'int' && v.kind !== 'real') return display(v).padStart(width ?? 0, ' ');
+  let s = display(v);
+  if (precision !== null) {
+    if (v.kind === 'int') s = precision > 0 ? `${v.value}.${'0'.repeat(precision)}` : s;
+    else if (Math.abs(v.value) < MAX_FIXED) s = v.value.toFixed(precision);
   }
-  if (width !== null && s.length < width) s = s.padStart(width, ' ');
-  return s;
+  return width && s.length <= width ? s.padStart(width, ' ') : ` ${s}`;
 }
 
 function dedupe(xs: RValue[]): RValue[] {

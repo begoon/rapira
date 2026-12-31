@@ -43,15 +43,12 @@ export class Env {
     this.set(name, value);
   }
 
-  /** Assigns in the innermost scope that already defines `name`. Falls back
-   *  to creating a binding in this scope. */
+  /** Assign to the variable that `name` refers to here. A new name is global: a routine's
+   *  own names are its parameters and those in ИМЕНА (manual, 5.5.4). */
   set(name: string, value: RValue): void {
-    let cur: Env | null = this;
-    while (cur) {
-      if (cur.bindings.has(name)) { cur.bindings.set(name, value); return; }
-      cur = cur.parent;
-    }
-    this.bindings.set(name, value);
+    let cur: Env = this;
+    while (cur.parent && !cur.bindings.has(name)) cur = cur.parent;
+    cur.bindings.set(name, value);
   }
 
   /** Predeclare a binding directly in this scope (params, ИМЕНА locals). */
@@ -84,6 +81,9 @@ export class Env {
 
   /** Bindings of this scope only, in order of creation. */
   own(): [string, RValue][] { return [...this.bindings].map(([name, value]) => [name, shared(value)]); }
+
+  /** Whether `name` belongs to this very scope. */
+  owns(name: string): boolean { return this.bindings.has(name); }
 
   has(name: string): boolean {
     if (this.bindings.has(name)) return true;

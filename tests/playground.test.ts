@@ -128,7 +128,7 @@ describe('debugging by replay', () => {
     expect(replay(src, [], '5')).toEqual({ out: '5\n', paused: { line: 2, calls: [], names: [{ name: 'Х', value: '5', local: false }] } });
     expect(replay(src, ['ШАГ'], '5').paused?.line).toBe(3);
     expect(replay(src, ['ШАГ', '10 -> Х'], '5').paused?.names[0]?.value).toBe('10');
-    expect(replay(src, ['ШАГ', '10 -> Х', 'ПУСК'], '5')).toEqual({ out: '5\n20\n' });
+    expect(replay(src, ['ШАГ', '10 -> Х', 'ПУСК'], '5')).toEqual({ out: '5\n 20\n' });
   });
 
   test('random numbers repeat in a replay, and differ between seeds', () => {

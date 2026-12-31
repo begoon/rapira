@@ -8,7 +8,7 @@ import {
   rInt, rReal, rText, rLog, rTuple, rSet,
   type RValue, type NativeFn,
   equals, compareNumeric, isMember, len, isTruthy,
-  display, displayFormatted, typeName, arithmetic,
+  display, displayItem, typeName, arithmetic,
   indexValue, sliceValue, withIndexAssigned, withSliceAssigned, withFieldAssigned,
 } from './values.ts';
 import { RapiraError, RuntimeError, errorText, isStackOverflow, type Pos } from './errors.ts';
@@ -567,8 +567,7 @@ export class Interpreter {
         });
         this.openedAs.set(s.handle, handle);
         const file: RValue = { kind: 'file', handle };
-        if (env.has(s.handle)) env.set(s.handle, file);
-        else this.global.declare(s.handle, file); // a file stays open after the routine
+        env.set(s.handle, file);
         return;
       }
       case 'FileClose': {
@@ -625,7 +624,7 @@ export class Interpreter {
 
   private checkAssignable(name: string, env: Env, pos: Pos): void {
     switch (env.protection(name)) {
-      case 'loop': throw new RuntimeError(msg.loopVariableProtected(name), pos);
+      case 'loop': throw new RuntimeError(msg.loopVariableProtected(name, !env.owns(name)), pos);
       case 'param':
         if (!this.paused) throw new RuntimeError(msg.parameterProtected(name), pos); // the debugger may
         return;
@@ -636,7 +635,7 @@ export class Interpreter {
   /** Give a loop variable each of `values` in turn. Only the loop may change it meanwhile. */
   private countLoop(name: string, values: Iterable<RValue>, env: Env, pos: Pos, runBody: () => boolean): void {
     this.checkAssignable(name, env, pos);
-    if (!env.has(name)) env.declare(name);
+    if (!env.has(name)) env.set(name, EMPTY);
     const release = env.protect(name, 'loop');
     try {
       for (const v of values) {
@@ -699,7 +698,7 @@ export class Interpreter {
       const w = it.width ? this.toIntOrNull(this.evalExpr(it.width, env)) : null;
       const p = it.precision ? this.toIntOrNull(this.evalExpr(it.precision, env)) : null;
       try {
-        parts.push(displayFormatted(v, w, p));
+        parts.push(displayItem(v, w, p));
       } catch (e) {
         if (!(e instanceof RangeError) || isStackOverflow(e)) throw e;
         throw new RuntimeError(msg.badFormat, it.expr.pos);

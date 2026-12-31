@@ -56,13 +56,13 @@ npx rapira
 РАПИРА/JS. Ctrl-D — выход.
 РАПИРА> 2 ** 10 -> Х;
 РАПИРА> ? Х;
-1024
+ 1024
 РАПИРА> ДЛЯ К ОТ 1 ДО 3 ::
 ....> ? К
 ....> ВСЕ;
-1
-2
-3
+ 1
+ 2
+ 3
 ```
 
 The `....>` prompt means the statement isn't finished yet. An empty line runs what you have entered as it is. Press Ctrl-D to leave.

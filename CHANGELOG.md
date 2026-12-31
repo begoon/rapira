@@ -6,6 +6,9 @@ What changed for people who use Rapira, on the command line (`npx rapira`) and a
 
 ### Changed
 
+- A number is printed with a space before it, as on the Agat: `? 3+4, 15*67;` prints ` 7 1005`, not `71005`. Where a text ends with a space before a number, you will now see two. To print a number without the space, give a width: `Х:1`. Numbers written to a file have the space too.
+- A name used in a procedure or function is global unless it is a parameter or listed in `ИМЕНА`. Before, a name first assigned there was local. List every name that should stay inside, loop variables too.
+
 Mistakes that used to pass in silence now stop the program with a message, as the 1985 programmer's manual says. A program that relied on them needs a small change.
 
 - The variable of a `ДЛЯ` loop can't be changed inside the loop.

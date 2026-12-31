@@ -11,15 +11,15 @@ describe('interpreter (Agat)', () => {
   });
 
   test('arithmetic precedence', () => {
-    expect(run('? 1 + 2 * 3;').out).toBe('7\n');
-    expect(run('? 2 ** 3 ** 2;').out).toBe('512\n');  // right-associative: 2 ** 9
-    expect(run('? 10 // 3;').out).toBe('3\n');
-    expect(run('? 1 + 2 * 3 - 4;').out).toBe('3\n');
+    expect(run('? 1 + 2 * 3;').out).toBe(' 7\n');
+    expect(run('? 2 ** 3 ** 2;').out).toBe(' 512\n');  // right-associative: 2 ** 9
+    expect(run('? 10 // 3;').out).toBe(' 3\n');
+    expect(run('? 1 + 2 * 3 - 4;').out).toBe(' 3\n');
   });
 
   test('assignment both directions', () => {
-    expect(run('5 -> Х; ? Х;').out).toBe('5\n');
-    expect(run('Х := 5; ? Х;').out).toBe('5\n');
+    expect(run('5 -> Х; ? Х;').out).toBe(' 5\n');
+    expect(run('Х := 5; ? Х;').out).toBe(' 5\n');
   });
 
   test('if / else', () => {
@@ -63,7 +63,7 @@ describe('interpreter (Agat)', () => {
          ? И
       ВСЕ;
     `).out;
-    expect(out).toBe('1\n2\n3\n4\n5\n');
+    expect(out).toBe(' 1\n 2\n 3\n 4\n 5\n');
   });
 
   test('ДЛЯ-ИЗ over text', () => {
@@ -83,7 +83,7 @@ describe('interpreter (Agat)', () => {
          Х + 1 -> Х
       ВСЕ;
     `).out;
-    expect(out).toBe('1\n2\n3\n');
+    expect(out).toBe(' 1\n 2\n 3\n');
   });
 
   test('ПОВТОР', () => {
@@ -103,7 +103,7 @@ describe('interpreter (Agat)', () => {
       ? ФАКТ(5);
       ? ФАКТ(0);
     `).out;
-    expect(out).toBe('120\n1\n');
+    expect(out).toBe(' 120\n 1\n');
   });
 
   test('swap via inout procedure', () => {
@@ -117,9 +117,9 @@ describe('interpreter (Agat)', () => {
 
       1 -> Х; 2 -> Y;
       ПОМЕНЯТЬ(Х, Y);
-      ? Х, " ", Y;
+      ? Х, Y;
     `).out;
-    expect(out).toBe('2 1\n');
+    expect(out).toBe(' 2 1\n');
   });
 
   test('output parameter receives result', () => {
@@ -131,7 +131,7 @@ describe('interpreter (Agat)', () => {
       ПЛЮС_ОДИН(41, Y);
       ? Y;
     `).out;
-    expect(out).toBe('42\n');
+    expect(out).toBe(' 42\n');
   });
 
   test('tuple operations: +, #, [i], [a:b]', () => {
@@ -142,7 +142,7 @@ describe('interpreter (Agat)', () => {
       ? Т[2];
       ? Т[2:3];
     `).out;
-    expect(out).toBe('<1, 2, 3, 4>\n4\n2\n<2, 3>\n');
+    expect(out).toBe('<1, 2, 3, 4>\n 4\n 2\n<2, 3>\n');
   });
 
   test('set ops: union, intersect, diff; auto-dedup', () => {
@@ -195,8 +195,8 @@ describe('interpreter (Agat)', () => {
       ? SQRT(9);
     `).out;
     // SQRT(9) → 3 — real may render as "3.0"
-    expect(out.split('\n').slice(0, 2)).toEqual(['7', '3']);
-    expect(out.split('\n')[2]).toMatch(/^3(\.0+)?$/);
+    expect(out.split('\n').slice(0, 2)).toEqual([' 7', ' 3']);
+    expect(out.split('\n')[2]).toMatch(/^ 3(\.0+)?$/);
   });
 
   test('КОНТРОЛЬ passes when true, halts when false', () => {
@@ -228,7 +228,7 @@ describe('interpreter (Agat)', () => {
       ВВОД ДАННЫХ : Х, Y;
       ? Х + Y;
     `, ['10 32']).out;
-    expect(out).toBe('42\n');
+    expect(out).toBe(' 42\n');
   });
 
   test('БПС suppresses newline', () => {
@@ -272,7 +272,7 @@ describe('interpreter (Agat)', () => {
       ПОВЫСИТЬ(С.СЧЁТ);
       ? С.СЧЁТ;
     `).out;
-    expect(out).toBe('42\n');
+    expect(out).toBe(' 42\n');
   });
 
   test('full canonical example: factorials in a loop', () => {
@@ -287,21 +287,21 @@ describe('interpreter (Agat)', () => {
       КНЦ ;
 
       ДЛЯ Н ОТ 0 ДО 6 ::
-         ? "ФАКТ(", Н, ") = ", ФАКТ(Н)
+         ? "Факториал", Н, " равен", ФАКТ(Н)
       ВСЕ;
     `;
     expect(run(src).out).toBe(
-      'ФАКТ(0) = 1\nФАКТ(1) = 1\nФАКТ(2) = 2\nФАКТ(3) = 6\nФАКТ(4) = 24\nФАКТ(5) = 120\nФАКТ(6) = 720\n',
+      'Факториал 0 равен 1\nФакториал 1 равен 1\nФакториал 2 равен 2\nФакториал 3 равен 6\nФакториал 4 равен 24\nФакториал 5 равен 120\nФакториал 6 равен 720\n',
     );
   });
 });
 
 describe('integers', () => {
   test('are exact at any size', () => {
-    expect(run('? 100000 * 100000;').out).toBe('10000000000\n');
-    expect(run('? 2 ** 100;').out).toBe('1267650600228229401496703205376\n');
-    expect(run('? 2939837291020292901 + 1;').out).toBe('2939837291020292902\n');
-    expect(run('ВВОД: А; ? А - 1;', ['2939837291020292901']).out).toBe('2939837291020292900\n');
+    expect(run('? 100000 * 100000;').out).toBe(' 10000000000\n');
+    expect(run('? 2 ** 100;').out).toBe(' 1267650600228229401496703205376\n');
+    expect(run('? 2939837291020292901 + 1;').out).toBe(' 2939837291020292902\n');
+    expect(run('ВВОД: А; ? А - 1;', ['2939837291020292901']).out).toBe(' 2939837291020292900\n');
     expect(run('? 2939837291020292901 = 2939837291020292902;').out).toBe('нет\n');
   });
 
@@ -311,16 +311,16 @@ describe('integers', () => {
   });
 
   test('/ gives an integer when it divides evenly, otherwise a real', () => {
-    expect(run('? 6 / 2; ? 5 / 2; ? 6.0 / 2;').out).toBe('3\n2.5\n3.0\n');
+    expect(run('? 6 / 2; ? 5 / 2; ? 6.0 / 2;').out).toBe(' 3\n 2.5\n 3.0\n');
     expect(run('? 4/2 ВИДА 0; ? 5/2 ВИДА 0;').out).toBe('да\nнет\n');
   });
 
   test('// truncates towards zero', () => {
-    expect(run('? (-7) // 2;').out).toBe('-3\n');
+    expect(run('? (-7) // 2;').out).toBe(' -3\n');
   });
 
   test('powers with zero, negative and unit operands', () => {
-    expect(run('? 2 ** -1; ? 5 ** 0; ? (-1) ** 3; ? 0 ** 5;').out).toBe('0.5\n1\n-1\n0\n');
+    expect(run('? 2 ** -1; ? 5 ** 0; ? (-1) ** 3; ? 0 ** 5;').out).toBe(' 0.5\n 1\n -1\n 0\n');
   });
 
   test('division by zero and oversized powers are errors', () => {
@@ -341,19 +341,19 @@ describe('ВЫХОД', () => {
       КНЦ;
       П(); ? "дальше";
     `);
-    expect(r.out).toBe('1\n2\nдальше\n');
+    expect(r.out).toBe(' 1\n 2\nдальше\n');
   });
 
   test('still writes back output parameters', () => {
-    expect(run('ПРОЦ П(А=>, <=>Б); 1 -> А; Б + 1 -> Б; ВЫХОД; 9 -> А КНЦ; 5 -> У; П(Х, У); ? Х, У;').out).toBe('16\n');
+    expect(run('ПРОЦ П(А=>, <=>Б); 1 -> А; Б + 1 -> Б; ВЫХОД; 9 -> А КНЦ; 5 -> У; П(Х, У); ? Х, У;').out).toBe(' 1 6\n');
   });
 
   test('in a function goes straight to РЕЗ', () => {
-    expect(run('ФУНК Ф(А); ИМЕНА: Б; А + 1 -> Б; ВЫХОД; 0 -> Б РЕЗ: Б КНЦ; ? Ф(1);').out).toBe('2\n');
+    expect(run('ФУНК Ф(А); ИМЕНА: Б; А + 1 -> Б; ВЫХОД; 0 -> Б РЕЗ: Б КНЦ; ? Ф(1);').out).toBe(' 2\n');
   });
 
   test('at top level ends the program', () => {
-    expect(run('? 1; ВЫХОД; ? 2;').out).toBe('1\n');
+    expect(run('? 1; ВЫХОД; ? 2;').out).toBe(' 1\n');
   });
 });
 
@@ -372,12 +372,12 @@ describe('operators inside brackets', () => {
 
 describe('end of input', () => {
   test('ВВОД yields .пусто, ВВОД ТЕКСТОВ the empty text', () => {
-    expect(run('ВВОД: А, Б; ? А, " ", Б;', ['1']).out).toBe('1 .пусто\n');
-    expect(run('ВВОД ТЕКСТОВ: А; ? #А;').out).toBe('0\n');
+    expect(run('ВВОД: А, Б; ? А, " ", Б;', ['1']).out).toBe(' 1 .пусто\n');
+    expect(run('ВВОД ТЕКСТОВ: А; ? #А;').out).toBe(' 0\n');
   });
 
   test('blank lines before the data are skipped', () => {
-    expect(run('ВВОД: А; ? А;', ['', '  ', '7']).out).toBe('7\n');
+    expect(run('ВВОД: А; ? А;', ['', '  ', '7']).out).toBe(' 7\n');
   });
 });
 
@@ -395,7 +395,7 @@ describe('several indices in one pair of brackets', () => {
   });
 
   test('indices and slices can be mixed when reading', () => {
-    expect(run(T + '? Т[2, 1]; ? Т[2, :1]; ? Т[2:, 1]; ? Т[1:2, 2, 1];').out).toBe('3\n<3>\n<3, 4>\n3\n');
+    expect(run(T + '? Т[2, 1]; ? Т[2, :1]; ? Т[2:, 1]; ? Т[1:2, 2, 1];').out).toBe(' 3\n<3>\n<3, 4>\n 3\n');
   });
 
   test('work as input targets and output arguments', () => {
@@ -408,12 +408,12 @@ describe('index expressions in a target are evaluated once', () => {
   const NEXT = '0 -> Н; ФУНК СЛЕД; Н + 1 -> Н РЕЗ: Н КНЦ; <<1, 1>, <2, 2>, <3, 3>> -> Т; ';
 
   test('in an assignment', () => {
-    expect(run(NEXT + '9 -> Т[СЛЕД(), 2]; ? Т, Н;').out).toBe('<<1, 9>, <2, 2>, <3, 3>>1\n');
+    expect(run(NEXT + '9 -> Т[СЛЕД(), 2]; ? Т, Н;').out).toBe('<<1, 9>, <2, 2>, <3, 3>> 1\n');
   });
 
   test('for in-out and output parameters, at the call', () => {
     expect(run(NEXT + 'ПРОЦ П(<=>А); А + <0> -> А КНЦ; П(Т[СЛЕД()]); ? Т, Н;').out)
-      .toBe('<<1, 1, 0>, <2, 2>, <3, 3>>1\n');
+      .toBe('<<1, 1, 0>, <2, 2>, <3, 3>> 1\n');
     // The body changes И, but the result still goes to the element named in the call.
     expect(run('<1, 2> -> Т; 1 -> И; ПРОЦ П(А=>); 2 -> И; 9 -> А КНЦ; П(Т[И]); ? Т;').out).toBe('<9, 2>\n');
   });
@@ -421,22 +421,22 @@ describe('index expressions in a target are evaluated once', () => {
 
 describe('language directives', () => {
   test('РОБИК and РАПИРА are accepted without effect', () => {
-    expect(run('РОБИК; ? 1; РАПИРА; ? 2; РОБИК').out).toBe('1\n2\n');
+    expect(run('РОБИК; ? 1; РАПИРА; ? 2; РОБИК').out).toBe(' 1\n 2\n');
   });
 
   test('the words are still usable as names', () => {
-    expect(run('5 -> РАПИРА; ? РАПИРА; РАПИРА + 1 -> РОБИК; ? РОБИК;').out).toBe('5\n6\n');
+    expect(run('5 -> РАПИРА; ? РАПИРА; РАПИРА + 1 -> РОБИК; ? РОБИК;').out).toBe(' 5\n 6\n');
   });
 });
 
 describe('# binds to its operand (§16)', () => {
   test('after a minus, and before a power', () => {
-    expect(run('<1, 2, 3> -> Т; ? -#Т, " ", #Т ** 2, " ", 2 * -#Т + 1, " ", #Т[1:2];').out).toBe('-3 9 -5 2\n');
+    expect(run('<1, 2, 3> -> Т; ? -#Т, #Т ** 2, 2 * -#Т + 1, #Т[1:2];').out).toBe(' -3 9 -5 2\n');
   });
 });
 
 describe('unsupported words of 1985', () => {
   test('can still be names', () => {
-    expect(run('ПРОЦ ЗАПУСК; ? "пуск" КНЦ; ЗАПУСК(); 5 -> ДЗУ; ? ДЗУ;').out).toBe('пуск\n5\n');
+    expect(run('ПРОЦ ЗАПУСК; ? "пуск" КНЦ; ЗАПУСК(); 5 -> ДЗУ; ? ДЗУ;').out).toBe('пуск\n 5\n');
   });
 });
