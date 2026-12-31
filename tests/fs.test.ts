@@ -319,3 +319,20 @@ describe('СТЕРЕТЬ', () => {
     }
   });
 });
+
+describe('naming a file, as in the 1985 text', () => {
+  const read = (src: string): string => runWithFs(`ОТКРЫТЬ "a.txt" КАК Ф; ${src}`, { 'a.txt': 'абвг' }).out;
+
+  test('КФ(Ф) and ЧТФ(Ф, N) take the name itself, or its text in any case', () => {
+    expect(read('? ЧТФ(Ф, 2), ЧТФ("ф", 1), ПОЗИЦИЯ_В(Ф), КФ(Ф);')).toBe('абв4Н\n');
+    expect(read('5 -> Ф; ? ЧТФ(Ф, 2);')).toBe('аб\n');       // a variable of the same name
+    expect(read('"Ф" -> ИМЯ; ? ЧТФ(ИМЯ, 2);')).toBe('аб\n'); // a variable holding the name
+  });
+
+  test('ПОЗИЦИЯ takes an expression', () => {
+    expect(read('ПОЗИЦИЯ ф = 3; ? ЧТФ(Ф, 1);')).toBe('в\n');
+    expect(read('ПОЗИЦИЯ "Ф" = 1 + 1; ? ЧТФ(Ф, 1);')).toBe('б\n');
+    expect(read('<"Ф"> -> Т; ПОЗИЦИЯ Т[1] = 4; ? ЧТФ(Ф, 1);')).toBe('г\n');
+    expect(read('"Ф" -> ИМЯ; ПОЗИЦИЯ (ИМЯ) = 2; ? ЧТФ(Ф, 1);')).toBe('б\n');
+  });
+});

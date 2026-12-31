@@ -404,9 +404,9 @@ Text written to a file reaches the disk when the file is closed, when the progra
 ЗАКРЫТЬ Ф;
 ```
 
-Position 1 is the first character. Values past EOF clamp to one-past-end (subsequent reads return `''` / `.пусто`). Position 0 or negative is an error. Until `ПОЗИЦИЯ` is used on a handle, writes append to the file; afterwards they overwrite at the cursor and advance it.
+Position 1 is the first character. Values past EOF clamp to one-past-end (subsequent reads return `''` / `.пусто`). Position 0 or negative is an error. The grammar allows any expression before `=`: a bare name is the file's name in the program, and anything else must give that name as text, as in `ПОЗИЦИЯ "Ф" = 1` or `ПОЗИЦИЯ (ИМЯ) = 1`. Until `ПОЗИЦИЯ` is used on a handle, writes append to the file; afterwards they overwrite at the cursor and advance it.
 
-`ПОЗИЦИЯ_В(имя)` (our addition — not in the original spec) returns the current 1-based position; the argument is the handle's name as text, e.g. `ПОЗИЦИЯ_В("Ф")`.
+`ПОЗИЦИЯ_В(имя)` (our addition — not in the original spec) returns the current 1-based position; `КФ`, `ЧТФ` and `ПОЗИЦИЯ_В` take the file's name as it is, `КФ(Ф)`, or as text, `КФ("Ф")`.
 
 **Deleting — `СТЕРЕТЬ`** (§36) takes the file's name on disk as text, not a handle:
 
@@ -448,5 +448,14 @@ Reading a name that has no value gives `.пусто` (§2.4), so a misspelled na
 - Modules (`СТАРТ`, `ФИНИШ`, `ДОСТУПНО`, `МОДУЛЬ`)
 - Robic-mode predicate sets (`'[' … ']'` blocks)
 - File-state operators `ЗАПЕРЕТЬ`, `ОТПЕРЕТЬ`
-- `ВВОД ИЗ ДЗУ` (DZU = disk-storage; not modelled)
+- `ВВОД ИЗ ДЗУ` and `ДЗУ` (disk storage; not modelled)
 - `НА БУМАГУ` printer direction (currently falls back to stdout)
+- `ВКЛ` and `ВЫКЛ` (tracing, logging, protection of names), `КАТАЛОГ`, `ЗАПУСК`
+- `КЛАВ`, `НАЖАТО` (single key presses)
+- `РУЧКА`, `КНОПКА` (game paddles)
+- `АДРЧ`, `АДРЗ`, `АДРВЫЗ` (memory and machine code)
+- `ОКСИМ`, `ЭКЦВ` (reading the screen back)
+- `РЖМ`, `СИМРИС`, `ТКС` (graphics modes, drawing with symbols, text on the drawing)
+- Compound names such as `А'Б` (accepted by the parser, an error when used)
+
+Using one of these words is an error that says it is not supported, with two exceptions noted above: `НА БУМАГУ`, and the directive `РОБИК`, which has no effect. They can still be used as names of your own.

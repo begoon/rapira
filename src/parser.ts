@@ -5,7 +5,7 @@ import type {
   Expr, Stmt, Program, LValue, Param, ProcDef, FuncDef,
   CaseWhen, LoopHeader, OutputItem, OutputDirection, InputDirection, InputMode,
 } from './ast.ts';
-import { normalize } from './keywords.ts';
+import { UNSUPPORTED, normalize } from './keywords.ts';
 
 export function parse(tokens: Token[]): Program {
   return new Parser(tokens).parseProgram();
@@ -422,10 +422,18 @@ class Parser {
     return { kind: 'FileClose', handle, pos: start };
   }
 
-  /** ПОЗИЦИЯ имя = выражение */
+  /** ПОЗИЦИЯ выражение = выражение. A bare name is the file's own; anything else gives
+   *  its name as text. `=` separates the two, so the left one can't be a comparison. */
   private parseFilePosition(): Stmt {
     const start = this.eat('POSITION').pos;
-    const handle = this.normalizedIdent(wanted.fileName);
+    const first = this.peek();
+    let handle: Expr;
+    if (isWordToken(first) && this.peek(1).kind === 'EQ') {
+      this.advance();
+      handle = { kind: 'TextLit', value: first.text, pos: first.pos };
+    } else {
+      handle = this.parseAdditive();
+    }
     this.eat('EQ', wanted.equalsInPosition);
     const value = this.parseExpression();
     return { kind: 'FilePosition', handle, value, pos: start };
@@ -464,9 +472,10 @@ class Parser {
     if (expr.kind === 'Call') {
       return { kind: 'ProcCall', callee: expr.callee, args: expr.args, pos: start };
     }
+    const name = expr.kind === 'Name' ? expr.segments.join("'") : null;
+    if (name !== null && UNSUPPORTED.has(name)) throw new ParseError(msg.unsupported(name), expr.pos);
     if (this.at('EOF')) throw expected(wanted.action, this.peek());
-    if (expr.kind === 'Name') {
-      const name = expr.segments.join("'");
+    if (name !== null) {
       throw new ParseError(msg.callNeedsBrackets(name), expr.pos);
     }
     throw new ParseError(msg.notStatement, expr.pos);
@@ -572,16 +581,19 @@ class Parser {
       const operand = this.parsePower();
       return { kind: 'UnOp', op: 'neg', operand, pos: t.pos };
     }
-    if (this.at('HASH')) {
-      const t = this.advance();
-      const operand = this.parseUnary();
-      return { kind: 'UnOp', op: 'len', operand, pos: t.pos };
-    }
     return this.parsePower();
   }
 
+  /** `#` belongs to the operand right after it (§16), so `#Т ** 2` is `(#Т) ** 2`. */
+  private parseLength(): Expr {
+    if (!this.at('HASH')) return this.parsePostfix(this.parseAtom());
+    const t = this.advance();
+    const operand = this.parsePostfix(this.parseAtom());
+    return { kind: 'UnOp', op: 'len', operand, pos: t.pos };
+  }
+
   private parsePower(): Expr {
-    const base = this.parsePostfix(this.parseAtom());
+    const base = this.parseLength();
     if (this.at('POWER')) {
       const t = this.advance();
       const right = this.parseUnary(); // right-associative

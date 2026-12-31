@@ -437,3 +437,15 @@ describe('language directives', () => {
     expect(run('5 -> РАПИРА; ? РАПИРА; РАПИРА + 1 -> РОБИК; ? РОБИК;').out).toBe('5\n6\n');
   });
 });
+
+describe('# binds to its operand (§16)', () => {
+  test('after a minus, and before a power', () => {
+    expect(run('<1, 2, 3> -> Т; ? -#Т, " ", #Т ** 2, " ", 2 * -#Т + 1, " ", #Т[1:2];').out).toBe('-3 9 -5 2\n');
+  });
+});
+
+describe('unsupported words of 1985', () => {
+  test('can still be names', () => {
+    expect(run('ПРОЦ ЗАПУСК; ? "пуск" КНЦ; ЗАПУСК(); 5 -> ДЗУ; ? ДЗУ;').out).toBe('пуск\n5\n');
+  });
+});

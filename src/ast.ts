@@ -89,7 +89,7 @@ export type Stmt =
   | { kind: 'FileOpen';     path: Expr; handle: string; pos: Pos }
   | { kind: 'FileClose';    handle: string | null; pos: Pos }   // null: every open file
   | { kind: 'FileErase';    path: Expr; pos: Pos }
-  | { kind: 'FilePosition'; handle: string; value: Expr; pos: Pos }
+  | { kind: 'FilePosition'; handle: Expr; value: Expr; pos: Pos }   // handle: a name as text
   | ProcDef
   | FuncDef;
 

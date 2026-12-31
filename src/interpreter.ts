@@ -12,6 +12,7 @@ import {
   indexValue, sliceValue, withIndexAssigned, withSliceAssigned, withFieldAssigned,
 } from './values.ts';
 import { RapiraError, RuntimeError, errorText, isStackOverflow, type Pos } from './errors.ts';
+import { TAKES_FILE, UNSUPPORTED, normalize } from './keywords.ts';
 import { msg } from './messages.ts';
 import { type GraphicsSink, NullSink, BufferingSink } from './graphics.ts';
 import { registerGraphics } from './stdlib/gfx.ts';
@@ -279,7 +280,7 @@ export class Interpreter {
       if (!v || v.kind !== 'text') {
         throw new RuntimeError(msg.fileNameNotText(name));
       }
-      return v.value;
+      return normalize(v.value);
     };
 
     define('ДСЧ', 0, () => rReal(host.random?.() ?? Math.random()));
@@ -524,11 +525,13 @@ export class Interpreter {
       }
       case 'FilePosition': {
         const fs = this.requireFs(s.pos);
+        const handle = this.evalExpr(s.handle, env);
+        if (handle.kind !== 'text') throw new RuntimeError(msg.fileNameNotText('ПОЗИЦИЯ'), s.handle.pos);
         const v = this.evalExpr(s.value, env);
         if (v.kind !== 'int') {
           throw new RuntimeError(msg.expectsGot('ПОЗИЦИЯ', 'integer', v), s.pos);
         }
-        this.fileOp('ПОЗИЦИЯ', s.pos, () => fs.seek(s.handle, Number(v.value)));
+        this.fileOp('ПОЗИЦИЯ', s.pos, () => fs.seek(normalize(handle.value), Number(v.value)));
         return;
       }
     }
@@ -636,6 +639,7 @@ export class Interpreter {
   }
 
   private evalInput(s: Stmt & { kind: 'Input' }, env: Env): void {
+    if (s.direction.kind === 'dzu') throw new RuntimeError(msg.unsupported('ВВОД ИЗ ДЗУ'), s.pos);
     // Source-of-bytes: console or open file. The web playground has neither
     // stdin nor an fs, so all branches do The Right Thing when missing.
     // Null means end of input, which is distinct from a blank line.
@@ -880,17 +884,26 @@ export class Interpreter {
     }
   }
 
+  private nativeArgs(name: string, argsE: Expr[], env: Env): RValue[] {
+    return argsE.map((a, i) => {
+      const v = this.evalExpr(a, env);
+      // A file's name is not a variable; one that holds a text gives the name that way.
+      const isFile = i === 0 && v.kind !== 'text' && a.kind === 'Name' && TAKES_FILE.has(name);
+      return isFile ? rText(a.segments.join("'")) : v;
+    });
+  }
+
   private notCallable(calleeE: Expr, callee: RValue, pos: Pos): RuntimeError {
     const name = calleeE.kind === 'Name' ? calleeE.segments.join("'") : null;
+    if (callee.kind === 'empty' && name !== null && UNSUPPORTED.has(name)) {
+      return new RuntimeError(msg.unsupported(name), pos);
+    }
     return new RuntimeError(callee.kind === 'empty' ? msg.notDefined(name) : msg.notCallable(name, callee), pos);
   }
 
   private callExpr(calleeE: Expr, argsE: Expr[], env: Env, pos: Pos): RValue {
     const callee = this.evalExpr(calleeE, env);
-    if (callee.kind === 'native') {
-      const args = argsE.map((a) => this.evalExpr(a, env));
-      return this.callNative(callee, args, pos);
-    }
+    if (callee.kind === 'native') return this.callNative(callee, this.nativeArgs(callee.name, argsE, env), pos);
     if (callee.kind === 'func') {
       const args = argsE.map((a) => this.evalExpr(a, env));
       return this.runFunc(callee.def, args, pos);
@@ -904,8 +917,7 @@ export class Interpreter {
   private callProcStatement(calleeE: Expr, argsE: Expr[], env: Env, pos: Pos): void {
     const callee = this.evalExpr(calleeE, env);
     if (callee.kind === 'native') {
-      const args = argsE.map((a) => this.evalExpr(a, env));
-      this.callNative(callee, args, pos);                    // ignore return
+      this.callNative(callee, this.nativeArgs(callee.name, argsE, env), pos); // ignore return
       return;
     }
     if (callee.kind === 'proc') {

@@ -30,6 +30,10 @@ describe('names that are never set', () => {
       ? Е, И, К, М, Н, О, Ф, Ф(1), ДСЧ();`)).toEqual([]);
   });
 
+  test('the name of a file is not a variable', () => {
+    expect(check('ОТКРЫТЬ "a" КАК Ф; ПОЗИЦИЯ Ф = 1; ? КФ(Ф), ЧТФ(Ф, 1);')).toEqual([]);
+  });
+
   test('an input argument is a read', () => {
     expect(check('ПРОЦ П(А); ? А КНЦ;\nП(Б);')).toEqual(['2:3 имя «Б» нигде не получает значения']);
     expect(check('? АБС(Б);')).toHaveLength(1);

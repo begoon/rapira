@@ -67,3 +67,14 @@ export function lookupKeyword(text: string): KeywordKind | undefined {
 export function isReservedWord(text: string): boolean {
   return TABLE[normalize(text)] !== undefined;
 }
+
+/** Statements and built-ins of the 1985 text that we don't have, listed in SPEC.md.
+ *  They stay ordinary names, but using one says what is wrong. */
+export const UNSUPPORTED: ReadonlySet<string> = new Set([
+  'ВКЛ', 'ВЫКЛ', 'КАТАЛОГ', 'ЗАПУСК', 'ЗАПЕРЕТЬ', 'ОТПЕРЕТЬ', 'МОДУЛЬ', 'СТАРТ', 'ФИНИШ',
+  'КЛАВ', 'НАЖАТО', 'РУЧКА', 'КНОПКА', 'ОКСИМ', 'ЭКЦВ', 'АДРЧ', 'АДРЗ', 'АДРВЫЗ',
+  'ДЗУ', 'РЖМ', 'СИМРИС', 'ТКС',
+]);
+
+/** Built-ins whose first argument is a file: `КФ(Ф)` as in Appendix 3, or its name as text. */
+export const TAKES_FILE: ReadonlySet<string> = new Set(['КФ', 'ЧТФ', 'ПОЗИЦИЯ_В']);

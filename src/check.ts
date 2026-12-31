@@ -7,6 +7,7 @@
 
 import type { Expr, LValue, ProcDef, Program, Stmt } from './ast.ts';
 import type { Pos } from './errors.ts';
+import { TAKES_FILE } from './keywords.ts';
 import { msg, type Message } from './messages.ts';
 
 export interface Warning { text: Message; pos: Pos }
@@ -53,6 +54,7 @@ export function unsetNames(program: Program, isBuiltIn: (name: string) => boolea
     const proc = name === null ? undefined : procs.get(name);
     const known = proc !== undefined || (name !== null && isBuiltIn(name));
     args.forEach((arg, i) => {
+      if (i === 0 && arg.kind === 'Name' && name !== null && TAKES_FILE.has(name)) return; // a file's name
       // A procedure held in a variable might set any of its arguments.
       const mode = known ? proc?.params[i]?.mode ?? 'in' : 'out';
       (mode === 'in' ? read : write)(arg);
@@ -92,7 +94,7 @@ export function unsetNames(program: Program, isBuiltIn: (name: string) => boolea
       case 'Input':   s.targets.forEach(write); return;
       case 'Control': read(s.cond); return;
       case 'FileOpen': case 'FileErase': read(s.path); return;
-      case 'FilePosition': read(s.value); return;
+      case 'FilePosition': read(s.handle); read(s.value); return;
       case 'ProcDef': case 'FuncDef':
         set.add(s.name);
         for (const p of s.params) set.add(p.name);

@@ -4,6 +4,21 @@ What changed for people who use Rapira, on the command line (`npx rapira`) and a
 
 ## Unreleased
 
+### Added
+
+- `КФ(Ф)`, `ЧТФ(Ф, N)` and `ПОЗИЦИЯ_В(Ф)` take a file's name as it is, as in the 1985 description. The name as text still works.
+- `ПОЗИЦИЯ` takes any expression that gives the file's name.
+- The reference lists everything from the 1985 description that is not supported.
+
+### Changed
+
+- Words of the 1985 description that are not supported, such as `ВКЛ` or `КЛАВ`, say so instead of asking for brackets or claiming the name is undefined.
+- `ВВОД ИЗ ДЗУ` is an error. It used to read ordinary input.
+
+### Fixed
+
+- `-#Т` works, and `#Т ** 2` is the square of the length.
+
 ## 0.6.0 — 2026-12-31
 
 ### Added

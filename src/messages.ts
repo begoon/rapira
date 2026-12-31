@@ -120,6 +120,10 @@ export const msg = {
     `«${name}» — не предписание; для вызова процедуры нужны скобки: ${name}()`,
     `“${name}” is not a statement; calling a procedure needs brackets: ${name}()`,
   ),
+  unsupported: (name: string) => say(
+    `${name} есть в описании 1985 года, но здесь не поддерживается`,
+    `${name} is in the 1985 description but is not supported here`,
+  ),
   notStatement: say(
     'Выражение — не предписание: ожидалось присваивание или вызов процедуры',
     'An expression is not a statement: expected an assignment or a procedure call',

@@ -179,7 +179,7 @@ Host-free natives (math, predicates, sequence ops) go in `defineNativeFns` at th
 
 ## Honest deferrals
 
-These are listed in `SPEC.md`'s "Deferred from MVP" section. If you implement any of them, remove the line from the deferred list and update the relevant numbered chapter in `SPEC.md`.
+These are listed in `SPEC.md`'s "Deferred from MVP" section. If you implement any of them, remove the line from the deferred list (in both languages) and the word from `UNSUPPORTED` in `src/keywords.ts`, and update the relevant numbered chapter in `SPEC.md`.
 
 - РОБИК front-end language (`[…]` predicate-set blocks, §43-46) — needs the Программистическое Руководство (Фг.00031-01 33 01) which isn't available in any archive we can reach. The `РОБИК` directive is parsed but inert.
 - Module system (`СТАРТ`, `ФИНИШ`, `ДОСТУПНО`, `МОДУЛЬ`)
@@ -190,7 +190,8 @@ These are listed in `SPEC.md`'s "Deferred from MVP" section. If you implement an
 - Hardware-bound built-ins (`АДРЧ`, `АДРЗ`, `АДРВЫЗ`, `РУЧКА`, `КНОПКА`, `ДЗУ`)
 - `ОКСИМ`, `ЭКЦВ` — read pixel/colour from a framebuffer we don't keep
 - `ВКЛ`/`ВЫКЛ`/`КАТАЛОГ`/`ЗАПУСК` — trace/shell ops with limited educational value here
-- `ТКС` (text on the graphics surface) and `РЖМ` (graphics mode) — Tier 2 work
+- `ТКС` (text on the graphics surface), `СИМРИС` (drawing symbol) and `РЖМ` (graphics mode) — Tier 2 work
+- Compound names (`А'Б`) — parsed, an error at run time
 
 ## Changelog
 
