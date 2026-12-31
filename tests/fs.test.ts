@@ -113,13 +113,11 @@ describe('File I/O', () => {
     expect(r.out).toBe('1\n5\n1\n');
   });
 
-  test('ПОЗИЦИЯ past EOF clamps and yields empty reads', () => {
+  test('ПОЗИЦИЯ past EOF stops at the end', () => {
     const r = runWithFs(`
       ОТКРЫТЬ "in.txt" КАК Ф;
       ПОЗИЦИЯ Ф = 9999;
-      ВВОД ИЗ ФАЙЛА Ф ТЕКСТОВ : С;
-      ЗАКРЫТЬ Ф;
-      ? С = "";
+      ? КФ(Ф) = "Д" И @Ф = 3;
     `, { 'in.txt': 'hi' });
     expect(r.out).toBe('да\n');
   });
@@ -146,8 +144,8 @@ describe('File I/O', () => {
     const r = runWithFs(`
       ОТКРЫТЬ "in.txt" КАК Ф;
       ? ЧТФ("Ф", 5);
-      ? ЧТФ("Ф", 100);  (* fewer than 100 left — get what's there *)
-      ? ЧТФ("Ф", 1) = "";
+      ? ЧТФ("Ф", 5);
+      ? ЧТФ("Ф", 0) = "";
       ЗАКРЫТЬ Ф;
     `, { 'in.txt': 'abcdefghij' });
     expect(r.out).toBe('abcde\nfghij\nда\n');
@@ -166,14 +164,13 @@ describe('File I/O', () => {
     expect(r.out).toBe('cba\n');
   });
 
-  test('reading from EOF yields .пусто for ДАННЫХ', () => {
-    const r = runWithFs(`
-      ОТКРЫТЬ "empty.txt" КАК Ф;
-      ВВОД ИЗ ФАЙЛА Ф ДАННЫХ : Х;
-      ЗАКРЫТЬ Ф;
-      ? Х = .пусто;
-    `, { 'empty.txt': '' });
-    expect(r.out).toBe('да\n');
+  test.each([
+    'ВВОД ИЗ Ф: Х, Х;',
+    'ВВОД ИЗ Ф ТЕКСТОВ: Х, Х, Х;',
+    'ВВОД ИЗ Ф ДАННЫХ: Х, Х;',
+    '? ЧТФ(Ф, 4);',
+  ])('reading past the end is an error: %s', (read) => {
+    expect(() => runWithFs(`ОТКРЫТЬ "in.txt" КАК Ф; ${read}`, { 'in.txt': '5\n\n' })).toThrow('в файле «Ф» закончились данные');
   });
 });
 
@@ -218,10 +215,10 @@ describe('Output formatters', () => {
 describe('File cursor', () => {
   test('ВВОД ДАННЫХ skips blank lines instead of treating them as EOF', () => {
     const r = runWithFs(
-      'ОТКРЫТЬ "in.txt" КАК Ф; ВВОД ИЗ ФАЙЛА Ф ДАННЫХ : А, Б, В; ? А, " ", Б, " ", В;',
+      'ОТКРЫТЬ "in.txt" КАК Ф; ВВОД ИЗ ФАЙЛА Ф ДАННЫХ : А, Б; ? А, " ", Б;',
       { 'in.txt': '1\n\n2\n\n' },
     );
-    expect(r.out).toBe('1 2 .пусто\n');
+    expect(r.out).toBe('1 2\n');
   });
 
   test('writes after ПОЗИЦИЯ overwrite at the cursor and advance it', () => {

@@ -12,7 +12,7 @@ import {
   indexValue, sliceValue, withIndexAssigned, withSliceAssigned, withFieldAssigned,
 } from './values.ts';
 import { RapiraError, RuntimeError, errorText, isStackOverflow, type Pos } from './errors.ts';
-import { TAKES_FILE, UNSUPPORTED, normalize } from './keywords.ts';
+import { STANDARD, TAKES_FILE, UNSUPPORTED, normalize } from './keywords.ts';
 import { msg } from './messages.ts';
 import { type GraphicsSink, NullSink, BufferingSink } from './graphics.ts';
 import { registerGraphics } from './stdlib/gfx.ts';
@@ -159,6 +159,25 @@ function tooDeep(pos: Pos): RuntimeError {
   return new RuntimeError(msg.tooDeep, pos);
 }
 
+type Num = RValue & { kind: 'int' | 'real' };
+const isNumber = (v: RValue): v is Num => v.kind === 'int' || v.kind === 'real';
+
+/** The values of ДЛЯ … ОТ … ДО … ШАГ. */
+function* progression(from: Num, to: Num, step: Num): Generator<RValue> {
+  if (from.kind === 'int' && step.kind === 'int') {
+    for (let i = from.value; step.value > 0n ? i <= to.value : i >= to.value; i += step.value) yield rInt(i);
+    return;
+  }
+  const [start, end, by] = [Number(from.value), Number(to.value), Number(step.value)];
+  for (let k = 0; ; k++) {
+    // Adding the step again and again, or keeping the last digits, would lose the
+    // end value: 0.1 + 0.1 + 0.1 is a little more than 0.3.
+    const x = k === 0 ? start : Number((start + k * by).toPrecision(15));
+    if (by > 0 ? !(x <= end) : !(x >= end)) return;
+    yield k === 0 ? from : rReal(x);
+  }
+}
+
 // ---- Assignable places ----
 
 type Step =
@@ -177,8 +196,14 @@ function readStep(obj: RValue, step: Step): RValue {
       if (obj.kind !== 'record') {
         throw new RuntimeError(msg.fieldNeedsRecord(step.field, obj), step.pos);
       }
-      return obj.fields.get(step.field) ?? EMPTY;
+      return fieldOf(obj, step.field, step.pos);
   }
+}
+
+function fieldOf(record: RValue & { kind: 'record' }, field: string, pos: Pos): RValue {
+  const value = record.fields.get(field);
+  if (value === undefined) throw new RuntimeError(msg.noField(field), pos);
+  return value;
 }
 
 function writeStep(obj: RValue, step: Step, value: RValue): RValue {
@@ -533,10 +558,10 @@ export class Interpreter {
         if (path.kind !== 'text') {
           throw new RuntimeError(msg.expectsGot('ОТКРЫТЬ', 'path', path), s.pos);
         }
+        this.checkAssignable(s.handle, env, s.pos);
         const old = env.peek(s.handle);
         const handle: FileHandle = { name: s.handle };
         this.fileOp('ОТКРЫТЬ', s.pos, () => {
-          fs.saveAll(); // it may be a file that is open already
           fs.open(path.value, handle);
           if (old.kind === 'file' && !old.copied) fs.close(old.handle); // out of reach from now on
         });
@@ -598,6 +623,31 @@ export class Interpreter {
     }
   }
 
+  private checkAssignable(name: string, env: Env, pos: Pos): void {
+    switch (env.protection(name)) {
+      case 'loop': throw new RuntimeError(msg.loopVariableProtected(name), pos);
+      case 'param':
+        if (!this.paused) throw new RuntimeError(msg.parameterProtected(name), pos); // the debugger may
+        return;
+    }
+    if (env.peek(name).kind === 'native' && STANDARD.has(name)) throw new RuntimeError(msg.builtInProtected(name), pos);
+  }
+
+  /** Give a loop variable each of `values` in turn. Only the loop may change it meanwhile. */
+  private countLoop(name: string, values: Iterable<RValue>, env: Env, pos: Pos, runBody: () => boolean): void {
+    this.checkAssignable(name, env, pos);
+    if (!env.has(name)) env.declare(name);
+    const release = env.protect(name, 'loop');
+    try {
+      for (const v of values) {
+        env.set(name, v);
+        if (!runBody()) return;
+      }
+    } finally {
+      release();
+    }
+  }
+
   private evalLoop(header: LoopHeader, body: Stmt[], env: Env): void {
     const runBody = (): boolean => {
       this.host.checkpoint?.();
@@ -617,6 +667,7 @@ export class Interpreter {
       case 'Repeat': {
         const n = this.evalExpr(header.count, env);
         if (n.kind !== 'int') throw new RuntimeError(msg.expects('ПОВТОР', 'integer'), header.pos);
+        if (n.value < 0n) throw new RuntimeError(msg.repeatNegative(n.value), header.pos);
         for (let i = 0; i < n.value; i++) if (!runBody()) return;
         return;
       }
@@ -624,32 +675,11 @@ export class Interpreter {
         const from = this.evalExpr(header.from, env);
         const to = this.evalExpr(header.to, env);
         const step = header.step ? this.evalExpr(header.step, env) : rInt(1);
-        const isNumber = (v: RValue) => v.kind === 'int' || v.kind === 'real';
         if (!isNumber(from) || !isNumber(to) || !isNumber(step)) {
           throw new RuntimeError(msg.countingLoopNeedsNumbers, header.pos);
         }
         if (step.value == 0) throw new RuntimeError(msg.zeroStep, header.pos);
-        if (from.kind === 'real' || step.kind === 'real') {
-          const [start, end, by] = [from, to, step].map((v) => Number(v.value)) as [number, number, number];
-          for (let k = 0; ; k++) {
-            // Adding the step again and again, or keeping the last digits, would lose the
-            // end value: 0.1 + 0.1 + 0.1 is a little more than 0.3.
-            const x = k === 0 ? start : Number((start + k * by).toPrecision(15));
-            if (by > 0 ? !(x <= end) : !(x >= end)) return;
-            env.set(header.varName, k === 0 ? from : rReal(x));
-            if (!runBody()) return;
-          }
-        }
-        const stepN = step.value;
-        for (
-          let i = from.value;
-          stepN > 0n ? i <= to.value : i >= to.value;
-          i += stepN
-        ) {
-          env.set(header.varName, rInt(i));
-          if (!runBody()) return;
-        }
-        return;
+        return this.countLoop(header.varName, progression(from, to, step), env, header.pos, runBody);
       }
       case 'ForIn': {
         const coll = this.evalExpr(header.collection, env);
@@ -657,11 +687,7 @@ export class Interpreter {
           coll.kind === 'tuple' || coll.kind === 'set' ? coll.items :
           coll.kind === 'text' ? Array.from(coll.value).map(rText) :
           (() => { throw new RuntimeError(msg.expectsGot('ДЛЯ … ИЗ', 'collection', coll), header.pos); })();
-        for (const v of items) {
-          env.set(header.varName, v);
-          if (!runBody()) return;
-        }
-        return;
+        return this.countLoop(header.varName, items, env, header.pos, runBody);
       }
     }
   }
@@ -704,7 +730,7 @@ export class Interpreter {
       if (s.direction.kind === 'file') {
         const fs = this.requireFs(s.pos);
         const handle = this.fileNamed(s.direction.handle, env);
-        return this.fileOp('ВВОД ИЗ ФАЙЛА', s.pos, () => fs.atEof(handle) ? null : fs.readLine(handle));
+        return this.fileOp('ВВОД ИЗ ФАЙЛА', s.pos, () => fs.readLine(handle)); // fails at the end
       }
       if (this.inputPrompt && s.direction.kind === 'console') this.host.write(this.inputPrompt);
       return this.host.readLine();
@@ -757,6 +783,7 @@ export class Interpreter {
       if (target.segments.length !== 1) {
         throw new RuntimeError(msg.compoundAssignment(target.segments.join("'")), target.pos);
       }
+      this.checkAssignable(target.segments[0]!, env, target.pos);
       return { name: target.segments[0]!, steps: [] };
     }
     const { name, steps } = this.resolve(target.obj, env);
@@ -771,9 +798,15 @@ export class Interpreter {
 
   private evalBounds(slice: { from: Expr | null; to: Expr | null }, env: Env): { from: number | null; to: number | null } {
     return {
-      from: slice.from ? this.toIntOrNull(this.evalExpr(slice.from, env)) : null,
-      to:   slice.to   ? this.toIntOrNull(this.evalExpr(slice.to,   env)) : null,
+      from: slice.from ? this.evalBound(slice.from, env) : null,
+      to:   slice.to   ? this.evalBound(slice.to,   env) : null,
     };
+  }
+
+  private evalBound(e: Expr, env: Env): number {
+    const v = requireValue(e, this.evalExpr(e, env));
+    if (!isNumber(v)) throw new RuntimeError(msg.sliceBoundNotNumber(v), e.pos);
+    return Math.trunc(Number(v.value));
   }
 
   /** `Т + <…> -> Т` on tuples, without copying Т every time. */
@@ -783,6 +816,7 @@ export class Interpreter {
     const name = target.segments[0]!;
     if (value.left.segments.length !== 1 || value.left.segments[0] !== name || hasCall(value.right)) return false;
     if (env.peek(name).kind !== 'tuple') return false;
+    this.checkAssignable(name, env, target.pos);
 
     const right = requireValue(value.right, this.evalExpr(value.right, env));
     const left = env.peek(name) as RValue & { kind: 'tuple' };
@@ -834,8 +868,7 @@ export class Interpreter {
         if (obj.kind !== 'record') {
           throw new RuntimeError(msg.fieldNeedsRecord(e.field, obj), e.pos);
         }
-        const v = obj.fields.get(e.field);
-        return v ?? EMPTY;
+        return fieldOf(obj, e.field, e.pos);
       }
       case 'Call': return this.callExpr(e.callee, e.args, env, e.pos);
     }
@@ -1016,7 +1049,7 @@ export class Interpreter {
       throw new RuntimeError(msg.arity(def.name, def.params.length, args.length), pos);
     }
     const local = new Env(this.global);
-    def.params.forEach((p, i) => local.declare(p.name, args[i]!));
+    def.params.forEach((p, i) => { local.declare(p.name, args[i]!); local.protect(p.name, 'param'); });
     for (const n of def.locals) local.declare(n, EMPTY);
     this.calls.push(def.name);
     try {
@@ -1050,6 +1083,7 @@ export class Interpreter {
       const argExpr = argsE[i]!;
       if (p.mode === 'in') {
         local.declare(p.name, this.evalExpr(argExpr, callerEnv));
+        local.protect(p.name, 'param');
       } else if (p.mode === 'out') {
         local.declare(p.name, EMPTY);
         outputs.push({ param: p, place: this.resolve(this.exprToLValue(argExpr), callerEnv) });

@@ -1,5 +1,8 @@
 import { EMPTY, type RValue } from './values.ts';
 
+/** Why a name can't be assigned to: it counts a ДЛЯ loop, or is an input parameter. */
+export type Protection = 'loop' | 'param';
+
 /**
  * Variable scope. Each Env has its own bindings and an optional parent.
  *
@@ -20,6 +23,8 @@ import { EMPTY, type RValue } from './values.ts';
  */
 export class Env {
   private bindings = new Map<string, RValue>();
+  /** Names of this scope that the program must not assign to. */
+  private protections: Map<string, Protection> | null = null;
   constructor(public readonly parent: Env | null = null) {}
 
   /** Read with auto-default to .пусто. */
@@ -52,6 +57,29 @@ export class Env {
   /** Predeclare a binding directly in this scope (params, ИМЕНА locals). */
   declare(name: string, value: RValue = EMPTY): void {
     this.bindings.set(name, value);
+  }
+
+  /** The protection of the variable that `name` refers to here. */
+  protection(name: string): Protection | undefined {
+    return this.scopeOf(name)?.protections?.get(name);
+  }
+
+  /** Protect the variable that `name` refers to here; returns what puts it back as it was. */
+  protect(name: string, why: Protection): () => void {
+    const scope = this.scopeOf(name) ?? this;
+    const protections = scope.protections ??= new Map();
+    const before = protections.get(name);
+    protections.set(name, why);
+    return () => {
+      if (before) protections.set(name, before);
+      else protections.delete(name);
+    };
+  }
+
+  private scopeOf(name: string): Env | null {
+    let cur: Env | null = this;
+    while (cur && !cur.bindings.has(name)) cur = cur.parent;
+    return cur;
   }
 
   /** Bindings of this scope only, in order of creation. */

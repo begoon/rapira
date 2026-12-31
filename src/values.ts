@@ -244,19 +244,24 @@ export function indexValue(obj: RValue, index: RValue, pos: Pos): RValue {
   throw new RuntimeError(msg.cannotIndex(obj), pos);
 }
 
-/** Slice [a:b] inclusive on tuple/text. `from`/`to` are 1-based; nulls default to 1 / length. */
+/** Bounds of a slice in a value of length `n`. An omitted end is the end of the value,
+ *  and only then may the slice be empty: `Т[2:]` when Т has one element. */
+function sliceBounds(from: number | null, to: number | null, n: number, pos: Pos): [number, number] {
+  const a = from ?? 1, b = to ?? n;
+  const open = from === null || to === null;
+  if (a < 1 || b > n || a > b + (open ? 1 : 0)) throw new RuntimeError(msg.sliceOutOfRange(a, b, n), pos);
+  return [a, b];
+}
+
+/** Slice [a:b] inclusive on tuple/text, 1-based; null where a bound is omitted. */
 export function sliceValue(obj: RValue, from: number | null, to: number | null, pos: Pos): RValue {
   if (obj.kind === 'tuple') {
-    const n = obj.items.length;
-    const a = Math.max(1, from ?? 1);
-    const b = Math.min(n, to ?? n);
-    return rTuple(a > b ? [] : obj.items.slice(a - 1, b));
+    const [a, b] = sliceBounds(from, to, obj.items.length, pos);
+    return rTuple(obj.items.slice(a - 1, b));
   }
   if (obj.kind === 'text') {
-    const n = obj.value.length;
-    const a = Math.max(1, from ?? 1);
-    const b = Math.min(n, to ?? n);
-    return rText(a > b ? '' : obj.value.slice(a - 1, b));
+    const [a, b] = sliceBounds(from, to, obj.value.length, pos);
+    return rText(obj.value.slice(a - 1, b));
   }
   throw new RuntimeError(msg.cannotSlice(obj), pos);
 }
@@ -292,19 +297,21 @@ export function withFieldAssigned(obj: RValue, field: string, value: RValue, pos
   return { kind: 'record', fields: next };
 }
 
+/** The slice keeps its length: the new value must have the same (manual, 5.2.3). */
 export function withSliceAssigned(obj: RValue, from: number | null, to: number | null, value: RValue, pos: Pos): RValue {
+  const bounds = (n: number, given: number): [number, number] => {
+    const [a, b] = sliceBounds(from, to, n, pos);
+    if (b - a + 1 !== given) throw new RuntimeError(msg.sliceLength(b - a + 1, given), pos);
+    return [a, b];
+  };
   if (obj.kind === 'tuple') {
     if (value.kind !== 'tuple') throw new RuntimeError(msg.sliceNeedsTuple, pos);
-    const n = obj.items.length;
-    const a = Math.max(1, from ?? 1);
-    const b = Math.min(n, to ?? n);
+    const [a, b] = bounds(obj.items.length, value.items.length);
     return rTuple([...obj.items.slice(0, a - 1), ...value.items, ...obj.items.slice(b)]);
   }
   if (obj.kind === 'text') {
     if (value.kind !== 'text') throw new RuntimeError(msg.sliceNeedsText, pos);
-    const n = obj.value.length;
-    const a = Math.max(1, from ?? 1);
-    const b = Math.min(n, to ?? n);
+    const [a, b] = bounds(obj.value.length, value.value.length);
     return rText(obj.value.slice(0, a - 1) + value.value + obj.value.slice(b));
   }
   throw new RuntimeError(msg.cannotAssignSlice(obj), pos);

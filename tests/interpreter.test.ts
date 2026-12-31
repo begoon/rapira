@@ -263,15 +263,6 @@ describe('interpreter (Agat)', () => {
     expect(out).toBe('да\n');
   });
 
-  test('records: field on missing field returns .пусто', () => {
-    const out = run(`
-      <¤ А: 1 ¤> -> Р;
-      ? Р.А = .пусто;
-      ? Р.Б = .пусто;
-    `).out;
-    expect(out).toBe('нет\nда\n');
-  });
-
   test('records: inout parameter with .field target', () => {
     const out = run(`
       ПРОЦ ПОВЫСИТЬ (<=> Х);
@@ -358,7 +349,7 @@ describe('ВЫХОД', () => {
   });
 
   test('in a function goes straight to РЕЗ', () => {
-    expect(run('ФУНК Ф(А); А + 1 -> А; ВЫХОД; 0 -> А РЕЗ: А КНЦ; ? Ф(1);').out).toBe('2\n');
+    expect(run('ФУНК Ф(А); ИМЕНА: Б; А + 1 -> Б; ВЫХОД; 0 -> Б РЕЗ: Б КНЦ; ? Ф(1);').out).toBe('2\n');
   });
 
   test('at top level ends the program', () => {

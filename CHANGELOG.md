@@ -4,6 +4,24 @@ What changed for people who use Rapira, on the command line (`npx rapira`) and a
 
 ## Unreleased
 
+### Changed
+
+Mistakes that used to pass in silence now stop the program with a message, as the 1985 programmer's manual says. A program that relied on them needs a small change.
+
+- The variable of a `ДЛЯ` loop can't be changed inside the loop.
+- An input parameter can't be changed in its procedure or function. Copy it to a name listed in `ИМЕНА`, or make it `<=>`.
+- The built-in names of the 1985 description, such as `ABS` or `ЛИН`, can't be assigned to.
+- A slice must lie inside the text or tuple, so `Т[3:1]` is an error, and a value assigned to a slice must have the same length.
+- `ПОВТОР` doesn't accept a negative number.
+- Reading a field that a record doesn't have is an error.
+- Parameters, names in `ИМЕНА` and fields of a record can't repeat.
+- Reading past the end of a file is an error; check `КФ(Ф)` first.
+- A file that is open can't be opened again before `ЗАКРЫТЬ`.
+
+### Fixed
+
+- Procedures, functions, their parameters and local names can be written in lower case, `проц п(а);`. Before, they were not found.
+
 ## 0.9.0 — 2026-12-31
 
 ### Added

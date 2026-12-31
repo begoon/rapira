@@ -144,6 +144,13 @@ export const msg = {
     `Unknown name “.${name}” (there is only .пусто)`,
   ),
 
+  duplicateParameter: (name: string) => say(`Параметр «${name}» уже есть`, `There is already a parameter “${name}”`),
+  duplicateLocal: (name: string) => say(
+    `Имя «${name}» уже есть среди параметров или в ИМЕНА`,
+    `“${name}” is already a parameter or listed in ИМЕНА`,
+  ),
+  duplicateField: (name: string) => say(`Поле «${name}» в записи уже есть`, `The record already has a field “${name}”`),
+
   // ---- values and operators ----
   notInteger: (n: number) => say(`Значение не представимо целым числом: ${n}`, `The value can't be an integer: ${n}`),
   comparesNumbersOnly: (a: RValue, b: RValue) =>
@@ -180,6 +187,14 @@ export const msg = {
     : say(`Индекс ${i} вне диапазона 1..${length}`, `Index ${i} is out of range 1..${length}`),
   cannotIndex: (v: RValue) => got(say('Индексирование требует кортеж или текст', 'Only a tuple or text can be indexed'), v),
   cannotSlice: (v: RValue) => got(say('Вырезка требует кортеж или текст', 'Only a tuple or text can be sliced'), v),
+  sliceOutOfRange: (from: number, to: number, length: number) => from > to
+    ? say(`Вырезка [${from}:${to}]: начало больше конца`, `Slice [${from}:${to}]: the start is after the end`)
+    : say(`Вырезка [${from}:${to}] вне диапазона 1..${length}`, `Slice [${from}:${to}] is out of range 1..${length}`),
+  sliceBoundNotNumber: (v: RValue) => got(say('Граница вырезки должна быть числом', 'A slice bound must be a number'), v),
+  sliceLength: (need: number, given: number) => say(
+    `Вырезка длины ${need} не может получить значение длины ${given}`,
+    `A slice of length ${need} can't be set to a value of length ${given}`,
+  ),
   elementNeedsCharacter: say(
     'Присваивание элементу текста ожидает одиночный символ',
     'An element of a text can only be set to a single character',
@@ -192,12 +207,29 @@ export const msg = {
     got(say('Присваивание срезу требует кортеж или текст', 'Only a slice of a tuple or text can be assigned to'), v),
   sliceNeedsTuple: say('Срезу кортежа можно присвоить только кортеж', 'A slice of a tuple can only be set to a tuple'),
   sliceNeedsText: say('Срезу текста можно присвоить только текст', 'A slice of a text can only be set to a text'),
+  noField: (field: string) => say(`В записи нет поля «${field}»`, `The record has no field “${field}”`),
   fieldNeedsRecord: (field: string, v: RValue) => got(say(`.${field} требует запись`, `.${field} needs a record`), v),
 
   // ---- statements ----
   tooDeep: say('Слишком глубокая рекурсия', 'The recursion is too deep'),
   assertionFailed: say('КОНТРОЛЬ нарушен', 'КОНТРОЛЬ failed: its condition is false'),
   countingLoopNeedsNumbers: say('ДЛЯ … ОТ … ДО … [ШАГ …] ожидает числа', 'ДЛЯ … ОТ … ДО … [ШАГ …] expects numbers'),
+  repeatNegative: (n: bigint) => say(
+    `ПОВТОР ожидает число не меньше 0 (получено: ${n})`,
+    `ПОВТОР expects a number that is not below 0 (got: ${n})`,
+  ),
+  loopVariableProtected: (name: string) => say(
+    `«${name}» — переменная цикла ДЛЯ, менять её внутри цикла нельзя`,
+    `“${name}” is the variable of a ДЛЯ loop and can't be changed inside it`,
+  ),
+  parameterProtected: (name: string) => say(
+    `«${name}» — входной параметр, менять его нельзя: возьмите другое имя или параметр <=>`,
+    `“${name}” is an input parameter and can't be changed: use another name, or a <=> parameter`,
+  ),
+  builtInProtected: (name: string) => say(
+    `«${name}» — встроенное имя, присвоить ему нельзя`,
+    `“${name}” is a built-in name and can't be assigned to`,
+  ),
   zeroStep: say('ШАГ не может быть 0', "ШАГ can't be 0"),
   badFormat: say('Недопустимая ширина или точность вывода', 'Invalid output width or precision'),
   compoundAssignment: (name: string) => say(
@@ -268,6 +300,7 @@ export const msg = {
   within: (name: string, reason: Message) => say(`${name}: ${reason.ru}`, `${name}: ${reason.en}`),
   aboutPath: (path: string, reason: Message) => say(`«${path}»: ${reason.ru}`, `“${path}”: ${reason.en}`),
   fileStillOpen: say('файл открыт, сначала закройте его', 'the file is open, close it first'),
+  endOfFile: (handle: string) => say(`в файле «${handle}» закончились данные`, `the file “${handle}” has no more data`),
   noSuchFile: say('нет такого файла или каталога', 'no such file or directory'),
   notDirectory: say('часть пути не является каталогом', 'a part of the path is not a directory'),
   isDirectory: say('это каталог, а не файл', 'this is a directory, not a file'),

@@ -30,7 +30,7 @@ const steps = (n: number): string[] => Array(n).fill('ШАГ');
 const PROGRAM = `ПРОЦ П(А);
   ? "в П ", А;
   СТОП;
-  А + 1 -> А
+  А + 1 -> Х
 КНЦ;
 1 -> Х;
 ДЛЯ Ю ОТ 1 ДО 2 ::

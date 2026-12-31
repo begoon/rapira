@@ -17,7 +17,8 @@ import { msg } from './messages.ts';
 export interface FileHandle { readonly name: string }
 
 export interface FileSystem {
-  /** Open `path` as `handle`. If the file doesn't exist it starts empty. */
+  /** Open `path` as `handle`. If the file doesn't exist it starts empty.
+   *  Fails if the file is open already. */
   open(path: string, handle: FileHandle): void;
   /** Flush and release a handle. No-op if not open. */
   close(handle: FileHandle): void;
@@ -31,7 +32,7 @@ export interface FileSystem {
    *  existing text at the cursor once `seek` has been called. */
   writeText(handle: FileHandle, s: string): void;
   /** Read the next line (without the trailing newline) from `handle`.
-   *  Returns the empty string at end-of-file. */
+   *  Fails at end-of-file. */
   readLine(handle: FileHandle): string;
   /** Set the 1-based character position of reads and writes. Position 1 is
    *  the first character; values > length put the cursor at EOF. */
@@ -41,7 +42,7 @@ export interface FileSystem {
   /** True if the read cursor is at end-of-file. */
   atEof(handle: FileHandle): boolean;
   /** Read up to `n` consecutive characters as text, advancing the cursor.
-   *  Returns fewer than `n` characters at EOF; returns '' if already at EOF. */
+   *  Fails if fewer are left. */
   readChars(handle: FileHandle, n: number): string;
 }
 
@@ -71,6 +72,7 @@ export abstract class BufferedFileSystem implements FileSystem {
   protected identity(path: string): string { return path; }
 
   open(path: string, handle: FileHandle): void {
+    this.requireClosed(path);
     this.handles.set(handle, {
       path, contents: this.load(path), readPos: 0, positioned: false, dirty: false,
     });
@@ -92,12 +94,15 @@ export abstract class BufferedFileSystem implements FileSystem {
   }
 
   erase(path: string): void {
-    // Closing an open file could save it, bringing it back.
+    this.requireClosed(path); // closing an open file could save it, bringing it back
+    this.remove(path);
+  }
+
+  private requireClosed(path: string): void {
     const id = this.identity(path);
     for (const h of this.handles.values()) {
       if (this.identity(h.path) === id) throw new FileError(msg.aboutPath(path, msg.fileStillOpen));
     }
-    this.remove(path);
   }
 
   writeText(handle: FileHandle, s: string): void {
@@ -113,7 +118,7 @@ export abstract class BufferedFileSystem implements FileSystem {
   readLine(handle: FileHandle): string {
     const h = this.handles.get(handle);
     if (!h) throw new FileError(msg.fileNotOpen(handle.name));
-    if (h.readPos >= h.contents.length) return '';
+    if (h.readPos >= h.contents.length) throw new FileError(msg.endOfFile(handle.name));
     const nl = h.contents.indexOf('\n', h.readPos);
     const line = nl === -1
       ? h.contents.slice(h.readPos)
@@ -147,7 +152,8 @@ export abstract class BufferedFileSystem implements FileSystem {
     const h = this.handles.get(handle);
     if (!h) throw new FileError(msg.fileNotOpen(handle.name));
     if (n < 0) throw new FileError(msg.badCount(n));
-    const end = Math.min(h.readPos + n, h.contents.length);
+    const end = h.readPos + n;
+    if (end > h.contents.length) throw new FileError(msg.endOfFile(handle.name));
     const s = h.contents.slice(h.readPos, end);
     h.readPos = end;
     return s;

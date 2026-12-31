@@ -65,7 +65,7 @@ Block comments, can span lines, can contain newlines:
 - **Text** (string): `"…"`. Internal `"` is doubled: `"ЛЕДОКОЛ ""АЛЬБАТРОС"""`.
 - **Tuple** (кортеж — ordered, indexable): `<e1, e2, …>` and the empty tuple `< >`.
 - **Set** (множество — unordered, duplicates collapse, `+ * - ИЗ`): `<* e1, e2, … *>` and the empty set `<* *>`.
-- **Record** (запись — named fields, accessed by `.field`): `<¤ имя1: v1, имя2: v2 ¤>`. The ASCII-keyboard form `<$ имя1: v1, имя2: v2 $>` is also accepted: in КОИ-8 the `$` glyph slot was remapped to `¤` on Soviet hardware, so they refer to the same delimiter. Field names are normalised to upper-case for storage/lookup. Read a field with `Р.имя`; assign with `значение -> Р.имя`. Reading an absent field returns `.пусто`. Records compare with universal `=` field-wise.
+- **Record** (запись — named fields, accessed by `.field`): `<¤ имя1: v1, имя2: v2 ¤>`. The ASCII-keyboard form `<$ имя1: v1, имя2: v2 $>` is also accepted: in КОИ-8 the `$` glyph slot was remapped to `¤` on Soviet hardware, so they refer to the same delimiter. Field names are normalised to upper-case for storage/lookup. Read a field with `Р.имя`; assign with `значение -> Р.имя`. Reading an absent field is an error, assigning to one adds it (in the manual the set of fields is fixed). Fields can't repeat. Records compare with universal `=` field-wise.
 - **Empty constant**: `.пусто` (the value of an uninitialised name).
 
 ## Operators (Appendix 1)
@@ -104,6 +104,14 @@ qualified_name := expr ;        (* our addition *)
 ```
 
 Targets may be qualified: `Х`, `К[2]`, `К[5:6]` (slice), `АНКЕТА.ФАМ` (field).
+
+A slice `[a:b]` needs `1 ≤ a ≤ b ≤ length`. A value assigned to it must have the same length. Either bound may be left out (our addition), and then the slice may be empty: `Т[2:]` of a one-character text is `""`.
+
+**Protected names** (manual, 5.2.2 and 5.5.7). These can't be assigned to, or changed in any other way, whole or in part:
+
+- the variable of a `ДЛЯ` loop, until the loop ends;
+- an input parameter, in its routine. At a debugger pause it can be changed;
+- a built-in of Appendix 3. Other built-ins can, because a 1985 program may use such a name for a variable. A parameter or a name in `ИМЕНА` may be called anything.
 
 ## Statements (Section 2.7 / Appendix 2)
 
@@ -144,7 +152,7 @@ Targets may be qualified: `Х`, `К[2]`, `К[5:6]` (slice), `АНКЕТА.ФАМ
 ДЛЯ x ИЗ collection ::  ...  ВСЕ
 ```
 
-`a`, `b` and `s` may be real. The values are then `a + s`, `a + 2*s` and so on, rounded to 15 digits so that `ДЛЯ Х ОТ 0 ДО 0.3 ШАГ 0.1` reaches `0.3`.
+`n` can't be negative. `a`, `b` and `s` may be real. The values are then `a + s`, `a + 2*s` and so on, rounded to 15 digits so that `ДЛЯ Х ОТ 0 ДО 0.3 ШАГ 0.1` reaches `0.3`.
 
 ### Output (§28)
 
@@ -414,7 +422,7 @@ Default canvas is 256 × 256 (Агат-7 high-res), origin top-left, y-down. On 
 ЗАКРЫТЬ Ф;
 ```
 
-Handle identifiers are normalised to upper-case at parse time (so `Ф` and `ф` refer to the same handle). `ВВОД ИЗ ФАЙЛА … ДАННЫХ : …` reads values as described under *Input*. Blank lines are skipped in this mode. Reading past EOF yields `.пусто` for `ДАННЫХ` mode and the empty text for `ТЕКСТОВ`; console input behaves the same way at end of input. In the playground, console input is the lines of the input box.
+Handle identifiers are normalised to upper-case at parse time (so `Ф` and `ф` refer to the same handle). `ВВОД ИЗ ФАЙЛА … ДАННЫХ : …` reads values as described under *Input*. Blank lines are skipped in this mode. Reading past the end of a file is an error, also for `ЧТФ`; `КФ` tells when to stop. At the end of console input `ТЕКСТОВ` gives the empty text and the other forms `.пусто`. In the playground, console input is the lines of the input box.
 
 Some parts are optional (§32, §36):
 
@@ -426,7 +434,7 @@ Some parts are optional (§32, §36):
 
 The 1985 text gives this syntax without its meaning. We take the file name from the handle, spelled as in the program (this matters on case-sensitive disks), and let `ЗАКРЫТЬ` without a name close every open file.
 
-An open file is a value (`ВИД` gives `файл`), held by the variable named after `КАК`. It can be assigned, put in a tuple or passed to a routine, and every copy refers to the same open file and position. Opening another file under the same name closes the first, unless it was copied. If the variable is given another value, the file stays open and its name still works (in the manual it is closed).
+An open file is a value (`ВИД` gives `файл`), held by the variable named after `КАК`. It can be assigned, put in a tuple or passed to a routine, and every copy refers to the same open file and position. Opening another file under the same name closes the first, unless it was copied. A file that is open can't be opened again. If the variable is given another value, the file stays open and its name still works (in the manual it is closed).
 
 Text written to a file reaches the disk when the file is closed, when the program ends, and before the program waits for input or in `ПАУЗА`. The CLI also saves open files after an error or Ctrl-C.
 
@@ -440,7 +448,7 @@ Text written to a file reaches the disk when the file is closed, when the progra
 ЗАКРЫТЬ Ф;
 ```
 
-Position 1 is the first character. Values past EOF clamp to one-past-end (subsequent reads return `''` / `.пусто`). Position 0 or negative is an error. The grammar allows any expression before `=`: a bare name is the file's name in the program, and anything else must give a file or its name as text, as in `ПОЗИЦИЯ "Ф" = 1` or `ПОЗИЦИЯ (ИМЯ) = 1`. Until `ПОЗИЦИЯ` is used on a handle, writes append to the file; afterwards they overwrite at the cursor and advance it.
+Position 1 is the first character. Values past EOF clamp to one-past-end. Position 0 or negative is an error. The grammar allows any expression before `=`: a bare name is the file's name in the program, and anything else must give a file or its name as text, as in `ПОЗИЦИЯ "Ф" = 1` or `ПОЗИЦИЯ (ИМЯ) = 1`. Until `ПОЗИЦИЯ` is used on a handle, writes append to the file; afterwards they overwrite at the cursor and advance it.
 
 `ПОЗИЦИЯ_В(имя)` (our addition — not in the original spec) returns the current 1-based position, like `@Ф`; `КФ`, `ЧТФ` and `ПОЗИЦИЯ_В` take the file's name as it is, `КФ(Ф)`, or as text, `КФ("Ф")`.
 

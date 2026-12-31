@@ -170,7 +170,7 @@ In a procedure (`ПРОЦ`), an arrow on each parameter shows which way the data
 
 | Form | Parameter | What happens |
 | ---- | --------- | ------------ |
-| `А` | input | the value goes into the procedure |
+| `А` | input | the value goes into the procedure, which can't change it |
 | `А =>` | output | the result comes back out |
 | `<=> А` | in-out | the value goes in and comes back |
 

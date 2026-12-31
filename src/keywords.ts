@@ -76,5 +76,13 @@ export const UNSUPPORTED: ReadonlySet<string> = new Set([
   'ДЗУ', 'РЖМ',
 ]);
 
+/** Built-ins of Appendix 3 that we have. They can't be assigned to. Those we added can:
+ *  a program written for the Agat may use their names for its own variables. */
+export const STANDARD: ReadonlySet<string> = new Set([
+  'ABS', 'ЦЕЛЧ', 'SQRT', 'ДСЧ', 'КОД', 'АЛФ', 'ФТЕКСТ', 'ФКОРТ', 'КФ', 'ЧТФ', 'КЛАВ', 'НАЖАТО',
+  'ПАУЗА', 'ЗВОН', 'ЗВУК', 'ПРИГЛ', 'ОКНО', 'ПОЗ', 'ЦВЕТ', 'СИМРИС', 'ОТСЧЕТ', 'МТБ',
+  'ТЧК', 'ЛИН', 'ПРЯМ', 'ОБЛ', 'ТКС',
+]);
+
 /** Built-ins whose first argument is a file: `КФ(Ф)` as in Appendix 3, or its name as text. */
 export const TAKES_FILE: ReadonlySet<string> = new Set(['КФ', 'ЧТФ', 'ПОЗИЦИЯ_В']);

@@ -236,7 +236,7 @@ class Parser {
   private parseProcDef(): ProcDef {
     const start = this.eat('PROC').pos;
     const { name, params } = this.parseRoutineHeading(wanted.procedureName, wanted.semicolonAfterProcedureHeading, true);
-    const locals = this.parseNamesDecl();
+    const locals = this.parseNamesDecl(params);
     const body = this.parseStmtList('KNC');
     this.closing('KNC', wanted.closing('КНЦ', `ПРОЦ ${name}`, start.line));
     return { kind: 'ProcDef', name, params, locals, body, pos: start };
@@ -245,7 +245,7 @@ class Parser {
   private parseFuncDef(): FuncDef {
     const start = this.eat('FUNC').pos;
     const { name, params } = this.parseRoutineHeading(wanted.functionName, wanted.semicolonAfterFunctionHeading, false);
-    const locals = this.parseNamesDecl();
+    const locals = this.parseNamesDecl(params);
     const body = this.parseStmtList('RES', 'KNC');
     let result: Expr = { kind: 'EmptyLit', pos: start };
     if (this.closing('RES', wanted.closing('РЕЗ', `ФУНК ${name}`, start.line))) {
@@ -262,7 +262,7 @@ class Parser {
   private parseRoutineHeading(nameWanted: Message, end: Message, allowOutAndInOut: boolean): { name: string; params: Param[] } {
     const heading = { name: '', params: [] as Param[] };
     return this.heading(heading, 'SEMI', end, () => {
-      heading.name = this.expectIdent(nameWanted);
+      heading.name = this.normalizedIdent(nameWanted);
       if (this.match('LPAREN')) {
         heading.params = this.parseParamList(allowOutAndInOut);
         this.eat('RPAREN');
@@ -272,13 +272,20 @@ class Parser {
   }
 
   /** Parse `ИМЕНА: имя1, имя2, ... ;` declaration if present. */
-  private parseNamesDecl(): string[] {
+  private parseNamesDecl(params: Param[] = []): string[] {
     if (!this.at('NAMES')) return [];
     this.advance();
     return this.heading<string[]>([], 'SEMI', wanted.semicolonAfterNames, () => {
       this.eat('COLON');
-      const names: string[] = [this.expectIdent(wanted.localName)];
-      while (this.match('COMMA')) names.push(this.expectIdent(wanted.localName));
+      const names: string[] = [];
+      do {
+        const { pos } = this.peek();
+        const name = this.normalizedIdent(wanted.localName);
+        if (names.includes(name) || params.some((p) => p.name === name)) {
+          this.report(new ParseError(msg.duplicateLocal(name), pos));
+        }
+        names.push(name);
+      } while (this.match('COMMA'));
       return names;
     });
   }
@@ -286,8 +293,11 @@ class Parser {
   private parseParamList(allowOutAndInOut: boolean): Param[] {
     const params: Param[] = [];
     if (this.at('RPAREN')) return params;
-    params.push(this.parseParam(allowOutAndInOut));
-    while (this.match('COMMA')) params.push(this.parseParam(allowOutAndInOut));
+    do {
+      const param = this.parseParam(allowOutAndInOut);
+      if (params.some((p) => p.name === param.name)) this.report(new ParseError(msg.duplicateParameter(param.name), param.pos));
+      params.push(param);
+    } while (this.match('COMMA'));
     return params;
   }
 
@@ -296,12 +306,12 @@ class Parser {
     // <=> name  →  inout
     if (this.match('INOUT_PARAM')) {
       if (!allowOutAndInOut) throw new ParseError(msg.functionInOut, t.pos);
-      const name = this.expectIdent(wanted.parameterName);
+      const name = this.normalizedIdent(wanted.parameterName);
       return { mode: 'inout', name, pos: t.pos };
     }
     // [=>] name [=>]  — leading => is an explicit "in" marker; trailing => makes it "out"
     this.match('OUT_PARAM'); // consume optional leading =>
-    const name = this.expectIdent(wanted.parameterName);
+    const name = this.normalizedIdent(wanted.parameterName);
     if (this.match('OUT_PARAM')) {
       if (!allowOutAndInOut) throw new ParseError(msg.functionOut, t.pos);
       return { mode: 'out', name, pos: t.pos };
@@ -419,7 +429,7 @@ class Parser {
       return { kind: 'Repeat', count, pos: t.pos };
     }
     if (this.match('FOR')) {
-      const varName = this.expectIdent(wanted.loopVariable);
+      const varName = this.normalizedIdent(wanted.loopVariable);
       // ДЛЯ x ИЗ collection  vs.  ДЛЯ x ОТ a ДО b [ШАГ s]
       if (this.match('OF')) {
         const collection = this.parseExpression();
@@ -806,8 +816,12 @@ class Parser {
     const start = this.eat('LREC').pos;
     const fields: { name: string; value: Expr }[] = [];
     if (!this.at('RREC')) {
-      fields.push(this.parseRecordField());
-      while (this.match('COMMA')) fields.push(this.parseRecordField());
+      do {
+        const { text, pos } = this.peek();
+        const field = this.parseRecordField();
+        if (fields.some((f) => f.name === field.name)) this.report(new ParseError(msg.duplicateField(text), pos));
+        fields.push(field);
+      } while (this.match('COMMA'));
     }
     this.eat('RREC', wanted.recordEnd);
     return { kind: 'RecordLit', fields, pos: start };
