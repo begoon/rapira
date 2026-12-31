@@ -3,9 +3,30 @@
  * the page while the program runs, so stopping it keeps what it produced.
  */
 
-import { RuntimeError } from '../../src/errors.ts';
+import { debugCommand, literal, type DebugAction, type DebugSession } from '../../src/debug.ts';
+import { RapiraError, RuntimeError } from '../../src/errors.ts';
 import type { GfxEvent, GraphicsSink } from '../../src/graphics.ts';
 import type { Host } from '../../src/interpreter.ts';
+
+/**
+ * The worker can't wait for the page (that needs shared memory, see
+ * `sharedBuffer`), so a pause ends the run. To go on, the page starts the same
+ * run again with one more command: the replay obeys the earlier commands, gets
+ * to the same pause, and carries on from there. Hence `seed`: everything a
+ * program can observe must be the same every time.
+ */
+export interface DebugScript { commands: string[]; seed: number }
+
+export interface PausedState {
+  line: number;
+  calls: string[];
+  names: { name: string; value: string; local: boolean }[];
+}
+
+/** Thrown to end a run at a pause that has no command yet. */
+export class Paused {
+  constructor(readonly state: PausedState) {}
+}
 
 export interface Progress { output: string; gfx: GfxEvent[] }
 
@@ -31,10 +52,37 @@ export class PlaygroundHost implements Host {
   private sends = 0;
   private lastSend = 0;
 
+  private readonly commands: string[];
+  readonly random: () => number;
+
   constructor(
     private readonly input: string[],
     private readonly send: (progress: Progress) => void,
-  ) {}
+    script: DebugScript = { commands: [], seed: 0 },
+  ) {
+    this.commands = [...script.commands];
+    this.random = seededRandom(script.seed);
+  }
+
+  debug(session: DebugSession): DebugAction {
+    for (;;) {
+      const command = this.commands.shift();
+      if (command === undefined) {
+        throw new Paused({
+          line: session.pos.line,
+          calls: session.calls,
+          names: session.names().map(({ name, value, local }) => ({ name, value: literal(value), local })),
+        });
+      }
+      try {
+        const action = debugCommand(session, command, 1);
+        if (action) return action;
+      } catch (e) {
+        if (!(e instanceof RapiraError)) throw e;
+        this.write(`отладка: ${e.message}\n`);
+      }
+    }
+  }
 
   write(s: string): void {
     this.outputChars += s.length;
@@ -59,6 +107,7 @@ export class PlaygroundHost implements Host {
   }
 
   pause(ms: number): void {
+    if (this.commands.length > 0) return; // replaying: the user has already waited
     this.flush();
     if (ms > 0) Atomics.wait(new Int32Array(sharedBuffer()), 0, 0, ms);
   }
@@ -82,6 +131,17 @@ export class PlaygroundHost implements Host {
   private sendSoon(): void {
     if (this.sends < IMMEDIATE_SENDS || performance.now() - this.lastSend >= SEND_INTERVAL_MS) this.flush();
   }
+}
+
+/** Mulberry32: small, and good enough for ДСЧ. */
+function seededRandom(seed: number): () => number {
+  let state = seed | 0;
+  return () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
 }
 
 /** Shared memory for Atomics.wait. Browsers hide the SharedArrayBuffer constructor

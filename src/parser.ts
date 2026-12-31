@@ -133,6 +133,7 @@ class Parser {
       case 'POSITION': return this.parseFilePosition();
       case 'ROBIK':   // language directives (§2): accepted, no effect
       case 'RAPIRA':
+      case 'STEP':    // ШАГ is an answer to the debugger; like ПУСК, no effect in a program
         if (!this.atStatementEnd(1)) break; // otherwise an ordinary name
         this.advance();
         return { kind: 'Empty', pos: t.pos };

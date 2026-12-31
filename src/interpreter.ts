@@ -14,6 +14,7 @@ import {
 import { RapiraError, RuntimeError, isStackOverflow, type Pos } from './errors.ts';
 import { type GraphicsSink, NullSink, BufferingSink } from './graphics.ts';
 import { registerGraphics } from './stdlib/gfx.ts';
+import type { DebugAction, DebugName, DebugSession } from './debug.ts';
 import { type FileSystem, InMemoryFileSystem } from './fs.ts';
 
 // ---- Host interface ----
@@ -31,6 +32,11 @@ export interface Host {
   fs?: FileSystem;
   /** Synchronous blocking sleep for ПАУЗА. Optional — tests no-op. */
   pause?(ms: number): void;
+  /** Called when the program pauses (СТОП, or after ШАГ). Hosts without it have no
+   *  debugger: СТОП only prints itself. May throw to abandon the run. */
+  debug?(session: DebugSession): DebugAction;
+  /** Source of ДСЧ, in [0; 1). Defaults to Math.random. */
+  random?(): number;
 }
 
 export class BufferedHost implements Host {
@@ -51,6 +57,9 @@ export class BufferedHost implements Host {
 class LoopExitSignal {}
 class ExitSignal {}                                          // ВЫХОД: leave the routine / program
 
+class QuitSignal {}                                          // ВЫХОД in the debugger: leave the program
+
+const QUIT      = new QuitSignal();
 const LOOP_EXIT = new LoopExitSignal();
 const EXIT      = new ExitSignal();
 
@@ -98,8 +107,6 @@ function defineNativeFns(env: Env): void {
   numUnary('SIN', Math.sin);
   numUnary('COS', Math.cos);
   numUnary('LN',  Math.log);
-
-  define('ДСЧ', 0, () => rReal(Math.random()));
 
   define('КОД', 1, ([a]) => {
     const x = a!;
@@ -193,6 +200,16 @@ export class Interpreter {
   /** Current input prompt (set by ПРИГЛ, prepended to each console ВВОД token). */
   private inputPrompt = '';
 
+  /** Routines being executed, outermost first. */
+  private calls: string[] = [];
+
+  /** While stepping, pause at the next statement on another line than `stepFrom`,
+   *  or when `stepFrom` itself comes round again in a loop. */
+  private stepping = false;
+  private stepFrom: Stmt | null = null;
+  /** Statements typed at a pause must not pause in turn. */
+  private paused = false;
+
   constructor(private readonly host: Host) {
     defineNativeFns(this.global);
     registerGraphics(this.global, host.gfx ?? new NullSink());
@@ -219,6 +236,8 @@ export class Interpreter {
       }
       return v.value;
     };
+
+    define('ДСЧ', 0, () => rReal(host.random?.() ?? Math.random()));
 
     // ПОЗИЦИЯ_В(имя) — read current 1-based file position (our addition)
     define('ПОЗИЦИЯ_В', 1, ([h]) => rInt(requireFsOrThrow('ПОЗИЦИЯ_В').tell(handleArg(h, 'ПОЗИЦИЯ_В'))));
@@ -272,13 +291,23 @@ export class Interpreter {
     });
   }
 
-  run(program: Program): void {
-    // First pass: register all proc/func defs in the global env so they can
-    // be called from anywhere in the program regardless of source order.
-    for (const s of program.body) {
+  /** Make the next `run` pause before its first statement. */
+  pauseAtStart(): void {
+    this.stepping = true;
+    this.stepFrom = null;
+  }
+
+  private declareRoutines(body: Stmt[]): void {
+    for (const s of body) {
       if (s.kind === 'ProcDef') this.global.declare(s.name, { kind: 'proc', def: s as ProcDef });
       else if (s.kind === 'FuncDef') this.global.declare(s.name, { kind: 'func', def: s as FuncDef });
     }
+  }
+
+  run(program: Program): void {
+    // First pass: register all proc/func defs in the global env so they can
+    // be called from anywhere in the program regardless of source order.
+    this.declareRoutines(program.body);
     // Second pass: execute top-level statements (skip definitions).
     try {
       for (const s of program.body) {
@@ -286,18 +315,83 @@ export class Interpreter {
         this.evalStmt(s, this.global);
       }
     } catch (e) {
-      if (e === EXIT) return;
+      if (e === EXIT || e === QUIT) return;
       throw e;
+    } finally {
+      this.stepping = false;
+      this.calls = [];
+    }
+  }
+
+  // -------- debugger --------
+
+  private stepTo(s: Stmt, env: Env): void {
+    if (s.kind === 'Empty' || s.kind === 'ProcDef' || s.kind === 'FuncDef') return;
+    if (s.kind === 'Stop') return; // pauses by itself
+    const from = this.stepFrom;
+    if (from && s !== from && s.pos.line === from.pos.line) return;
+    this.pauseAt(s, env);
+  }
+
+  private pauseAt(s: Stmt, env: Env): void {
+    if (!this.host.debug || this.paused) return;
+    this.stepping = false;
+    this.paused = true;
+    let action: DebugAction;
+    try {
+      action = this.host.debug({
+        pos: s.pos,
+        calls: [...this.calls].reverse(),
+        names: () => this.visibleNames(env),
+        execute: (source, firstLine) => this.executePaused(source, firstLine, env),
+      });
+    } finally {
+      this.paused = false;
+    }
+    if (action === 'quit') throw QUIT;
+    this.stepping = action === 'step';
+    this.stepFrom = s;
+  }
+
+  private visibleNames(env: Env): DebugName[] {
+    const names: DebugName[] = [];
+    const add = (scope: Env, local: boolean): void => {
+      for (const [name, value] of scope.own()) {
+        if (value.kind === 'native' || value.kind === 'proc' || value.kind === 'func') continue;
+        if (!local && env !== this.global && names.some((n) => n.name === name)) continue; // hidden by a local
+        names.push({ name, value, local });
+      }
+    };
+    if (env !== this.global) add(env, true);
+    add(this.global, false);
+    return names;
+  }
+
+  private executePaused(source: string, firstLine: number, env: Env): void {
+    const { body } = parse(tokenize(source, firstLine));
+    const { calls } = this;
+    this.calls = [...calls]; // an error may leave it unwound
+    try {
+      if (env === this.global) this.declareRoutines(body);
+      for (const s of body) this.evalStmt(s, env);
+    } catch (e) {
+      if (e !== EXIT) throw e;
+    } finally {
+      this.calls = calls;
     }
   }
 
   // -------- statements --------
 
   private evalStmt(s: Stmt, env: Env): void {
+    if (this.stepping) this.stepTo(s, env);
     switch (s.kind) {
       case 'Empty': return;
-      case 'Stop':  this.host.write('СТОП\n'); return;       // debugger no-op
-      case 'Run':   return;                                  // ПУСК is a debugger command
+      case 'Stop':
+        if (this.host.debug) this.pauseAt(s, env);
+        else this.host.write('СТОП\n');
+        return;
+      case 'Run':   return;                                  // ПУСК only means something at a pause
       case 'Exit':  throw EXIT;
       case 'Assign':
         this.evalAssign(s.target, this.evalExpr(s.value, env), env);
@@ -748,9 +842,12 @@ export class Interpreter {
     const local = new Env(this.global);
     def.params.forEach((p, i) => local.declare(p.name, args[i]!));
     for (const n of def.locals) local.declare(n, EMPTY);
+    this.calls.push(def.name);
     try {
       this.runRoutineBody(def.body, local);
-      return this.evalExpr(def.result, local);
+      const result = this.evalExpr(def.result, local);
+      this.calls.pop();
+      return result;
     } catch (e) {
       throw isStackOverflow(e) ? tooDeep(pos) : e;
     }
@@ -787,8 +884,10 @@ export class Interpreter {
     });
     for (const n of def.locals) local.declare(n, EMPTY);
 
+    this.calls.push(def.name);
     try {
       this.runRoutineBody(def.body, local);
+      this.calls.pop();
     } catch (e) {
       throw isStackOverflow(e) ? tooDeep(pos) : e;
     }

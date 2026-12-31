@@ -93,6 +93,30 @@ body {
 .text-input:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
 .editor-pane .cm-editor { height: 100%; font-size: 14px; }
 
+.cm-editor .cm-line.cm-paused-line {
+  background: color-mix(in srgb, var(--accent) 25%, transparent);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+.debug-panel { border-top: 1px solid var(--border); font-size: 13px; }
+.names {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 2px 16px;
+  margin: 0;
+  padding: 8px 12px;
+  max-height: 160px;
+  overflow: auto;
+}
+.names:empty { display: none; }
+.names dd { margin: 0; overflow-wrap: anywhere; }
+.names .global { color: var(--muted); }
+.no-names { padding: 8px 12px; color: var(--muted); }
+.command-form { display: flex; align-items: baseline; gap: 8px; padding: 6px 12px; border-top: 1px solid var(--border); }
+.command-form label { color: var(--accent); }
+.command-form input { flex: 1; min-width: 0; background: transparent; color: var(--fg); border: 0; font: inherit; }
+.command-form:focus-within { outline: 1px solid var(--accent); outline-offset: -1px; }
+.command-form input:focus { outline: none; }
+
 .cm-error-line { box-shadow: inset 3px 0 0 var(--error); }
 .cm-error-mark {
   text-decoration: underline wavy var(--error);
@@ -100,7 +124,7 @@ body {
   background: color-mix(in srgb, var(--error) 18%, transparent);
 }
 
-.output-pane { display: grid; grid-template-rows: minmax(0, 1fr) auto; flex: 1; min-height: 0; }
+.output-pane { display: grid; grid-template-rows: minmax(0, 1fr) auto auto; flex: 1; min-height: 0; }
 .text-output {
   white-space: pre;
   padding: 10px 12px;

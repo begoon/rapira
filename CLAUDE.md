@@ -39,6 +39,7 @@ src/                     interpreter core — pure, no I/O dependencies
   environment.ts         scope chain
   errors.ts              Pos + RapiraError subclasses
   graphics.ts            GfxEvent typed union + sinks
+  debug.ts               step debugger commands (СТОП / ШАГ / ПУСК / ВЫХОД)
   fs.ts                  FileSystem capability + InMemoryFileSystem
   stdlib/gfx.ts          documented Agat graphics primitives + Чертёжник turtle
   keywords.ts            bilingual lookup table (Russian-only — "bilingual" is a misnomer left over from earlier; do not add English keywords)
@@ -101,6 +102,10 @@ Records use the international currency sign `¤`. On Soviet КОИ-8 hardware th
 
 CLI **and** web worker both use `Atomics.wait` on a fresh `SharedArrayBuffer` for portable synchronous sleep — works in Node ≥ 18, Bun, and Web Workers. Browsers hide the `SharedArrayBuffer` constructor without cross-origin isolation headers (GitHub Pages can't send them), so the worker falls back to shared `WebAssembly.Memory`. `BufferedHost.pause` records into a `pauses` array so tests assert without sleeping.
 
+### Debugger
+
+`Host.debug?(session)` is called at `СТОП` and after `ШАГ`; the command language is in `src/debug.ts`. Hosts without it just print `СТОП`. The playground can't block for a command, so a pause ends the run (`Paused`) and the page replays it with one more command. Anything a program can observe must therefore repeat exactly: randomness goes through `Host.random`, and a new non-deterministic built-in would need the same treatment.
+
 ### CLI must work under plain Node, not just Bun
 
 Anything in `cli/` runs in `npx rapira` from Node — no Bun-specific APIs. Don't introduce `Bun.sleepSync`, `Bun.file`, or `Bun.spawn` in `cli/`. The interpreter core in `src/` already avoids these; keep it that way. `scripts/` files run via `bun` so they're free to use Bun APIs.
@@ -153,7 +158,7 @@ These are listed in `SPEC.md`'s "Deferred from MVP" section. If you implement an
 - `КЛАВ`, `НАЖАТО` — interactive keyboard from a worker is awkward
 - Hardware-bound built-ins (`АДРЧ`, `АДРЗ`, `АДРВЫЗ`, `РУЧКА`, `КНОПКА`, `ДЗУ`)
 - `ОКСИМ`, `ЭКЦВ` — read pixel/colour from a framebuffer we don't keep
-- `ВКЛ`/`ВЫКЛ`/`КАТАЛОГ`/`ЗАПУСК` — debug/shell ops with limited educational value here
+- `ВКЛ`/`ВЫКЛ`/`КАТАЛОГ`/`ЗАПУСК` — trace/shell ops with limited educational value here
 - `ТКС` (text on the graphics surface) and `РЖМ` (graphics mode) — Tier 2 work
 
 ## Style

@@ -170,7 +170,7 @@ expr(arg1, …) ;        (* expr must evaluate to a procedure *)
 
 ```rapira
 КОНТРОЛЬ cond ;      (* assertion; failure prints "СРАБОТАЛ КОНТРОЛЬ" *)
-СТОП ;                (* debugger break *)
+СТОП ;                (* pause, see Debugger *)
 ВЫХОД ;               (* leave the current routine; at top level, end the program *)
 ```
 
@@ -400,6 +400,23 @@ Position 1 is the first character. Values past EOF clamp to one-past-end (subseq
 `ЗАПЕРЕТЬ`, `ОТПЕРЕТЬ`, `СТЕРЕТЬ` are reserved keywords but not yet implemented.
 
 **Host capability**: The CLI host (`cli/index.ts` → `cli/fs.ts`) provides `NodeFileSystem` backed by `node:fs`. The web playground host omits `fs` entirely, so any file op throws `Файлы недоступны в этой среде исполнения` — keeps the playground sandboxed. Tests use `InMemoryFileSystem` from `src/fs.ts`.
+
+## Debugger (§6)
+
+`СТОП` pauses the program before going on. At a pause, any statements can be executed in the scope of the paused routine, to look at names or change them, and three words control the program:
+
+| Command | Effect |
+| ------- | ------ |
+| `ПУСК`  | carry on to the next `СТОП` |
+| `ШАГ`   | execute the next line, then pause again; enters procedures and functions, and pauses on every pass of a loop |
+| `ВЫХОД` | abandon the whole program |
+
+The line shown is the one about to be executed. Statements sharing a line are one step. `ПУСК;` and `ШАГ;` written in a program have no effect.
+
+- **CLI**: `--debug` pauses before the first line. Without it, `СТОП` pauses only when input is a terminal; with piped input it prints `СТОП` and the program goes on. Enter is short for `ШАГ`, and `ИМЕНА` (our addition) lists the names.
+- **Playground**: the buttons do the same, and names are always shown. Each command re-runs the program from the start with the same input and random numbers, so stepping after a long computation repeats it.
+
+The trace settings of §35 (`ВКЛ ОТЛАДКУ`, `СЛЕД` and so on) are not implemented.
 
 ## Errors
 

@@ -1,4 +1,4 @@
-/** Marks the place of the latest error in the editor. */
+/** Marks in the editor: the place of the latest error, or the line a program is paused at. */
 
 import { StateEffect, StateField, type EditorState, type Extension, type Text } from '@codemirror/state';
 import { Decoration, EditorView, type DecorationSet } from '@codemirror/view';
@@ -19,9 +19,9 @@ export function errorRange(doc: Text, place: { line: number; col: number }): { f
   return { from: last.index, to: last.index + String.fromCodePoint(last[0].codePointAt(0)!).length };
 }
 
-const setPlace = StateEffect.define<ErrorPlace | null>();
+const setMark = StateEffect.define<{ error: ErrorPlace } | { pausedLine: number } | null>();
 
-function decorate(state: EditorState, place: ErrorPlace): DecorationSet {
+function decorateError(state: EditorState, place: ErrorPlace): DecorationSet {
   const range = errorRange(state.doc, place);
   if (!range) return Decoration.none;
   return Decoration.set([
@@ -30,21 +30,42 @@ function decorate(state: EditorState, place: ErrorPlace): DecorationSet {
   ]);
 }
 
+function decoratePause(state: EditorState, line: number): DecorationSet {
+  if (line < 1 || line > state.doc.lines) return Decoration.none;
+  return Decoration.set(Decoration.line({ class: 'cm-paused-line' }).range(state.doc.line(line).from));
+}
+
 const marks = StateField.define<DecorationSet>({
   create: () => Decoration.none,
   update(current, tr) {
     let next = tr.docChanged ? Decoration.none : current; // an edit may have fixed it
     for (const effect of tr.effects) {
-      if (effect.is(setPlace)) next = effect.value ? decorate(tr.state, effect.value) : Decoration.none;
+      if (!effect.is(setMark)) continue;
+      const mark = effect.value;
+      next = !mark ? Decoration.none
+        : 'error' in mark ? decorateError(tr.state, mark.error)
+        : decoratePause(tr.state, mark.pausedLine);
     }
     return next;
   },
   provide: (field) => EditorView.decorations.from(field),
 });
 
-export const errorMarks: Extension = marks;
+export const editorMarks: Extension = marks;
 
-/** Mark an error, or clear the mark with null. */
-export function markError(view: EditorView, place: ErrorPlace | null): void {
-  view.dispatch({ effects: setPlace.of(place) });
+export function clearMark(view: EditorView): void {
+  view.dispatch({ effects: setMark.of(null) });
+}
+
+export function markError(view: EditorView, error: ErrorPlace): void {
+  view.dispatch({ effects: setMark.of({ error }) });
+}
+
+/** Mark the line about to be executed, and bring it into view. */
+export function markPausedLine(view: EditorView, line: number): void {
+  const effects: StateEffect<unknown>[] = [setMark.of({ pausedLine: line })];
+  if (line >= 1 && line <= view.state.doc.lines) {
+    effects.push(EditorView.scrollIntoView(view.state.doc.line(line).from, { yMargin: 40 }));
+  }
+  view.dispatch({ effects });
 }

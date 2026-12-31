@@ -48,10 +48,11 @@ const RE_IDENT_REST = /[A-Za-z\p{Script=Cyrillic}0-9_]/u;
 const isDigit = (c: string) => c >= '0' && c <= '9';
 const isExpLetter = (c: string) => c === 'E' || c === 'e' || c === 'Е' || c === 'е';
 
-export function tokenize(src: string): Token[] {
+/** `firstLine` is the line number given to the start of `src`. */
+export function tokenize(src: string, firstLine = 1): Token[] {
   const out: Token[] = [];
   let i = 0;
-  let line = 1;
+  let line = firstLine;
   let col = 1;
 
   const here = (): Pos => ({ line, col, offset: i });

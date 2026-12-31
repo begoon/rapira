@@ -2,7 +2,7 @@
 /**
  * Rapira CLI.
  *
- *   rapira FILE.rap [--svg OUT.svg]
+ *   rapira FILE.rap [--svg OUT.svg] [--debug]
  *   rapira [--svg OUT.svg]              start REPL
  *
  * The REPL is line-buffered: statements accumulate until you submit an
@@ -15,8 +15,10 @@
  */
 
 import { readSync as fsReadSync, readFileSync, writeFileSync, writeSync } from "node:fs";
+import { isatty } from "node:tty";
 import { Worker, isMainThread } from "node:worker_threads";
 
+import { debugCommand, describeCalls, literal, type DebugAction, type DebugSession } from "../src/debug.ts";
 import { LexError, ParseError, RapiraError } from "../src/errors.ts";
 import { BufferingSink, type GraphicsSink } from "../src/graphics.ts";
 import { Interpreter, type Host } from "../src/interpreter.ts";
@@ -55,10 +57,11 @@ function sleepSync(ms: number): void {
 interface Args {
     file: string | null;
     svgOut: string | null;
+    debug: boolean;
 }
 
 function parseArgs(argv: string[]): Args {
-    const out: Args = { file: null, svgOut: null };
+    const out: Args = { file: null, svgOut: null, debug: false };
     for (let i = 0; i < argv.length; i++) {
         const a = argv[i]!;
         if (a === "-h" || a === "--help") {
@@ -69,6 +72,10 @@ function parseArgs(argv: string[]): Args {
             const next = argv[++i];
             if (!next) die("--svg requires a path");
             out.svgOut = next;
+            continue;
+        }
+        if (a === "--debug") {
+            out.debug = true;
             continue;
         }
         if (a.startsWith("-")) die(`Unknown option: ${a}`);
@@ -82,11 +89,13 @@ function printHelp(): void {
     writeOut(`Rapira — interpreter for vanilla Agat Rapira (Рапира).
 
 Usage:
-  rapira FILE.rap [--svg OUT.svg]    Run a program
+  rapira FILE.rap [options]           Run a program
   rapira [--svg OUT.svg]              Start REPL (Ctrl-D to quit)
 
 Options:
   --svg PATH                          Write captured graphics to SVG
+  --debug                             Pause before the first line; ШАГ steps, ПУСК runs on.
+                                      Without it, СТОП pauses when input is a terminal
   -h, --help                          Show this help
 `);
 }
@@ -102,9 +111,57 @@ class ConsoleHost implements Host {
     gfx: GraphicsSink;
     fs: NodeFileSystem = new NodeFileSystem();
     private inputBuffer: string[] = [];
+    /** Absent when input is piped: СТОП would then read the program's data as commands. */
+    debug?: (session: DebugSession) => DebugAction;
+    /** Program text, for showing the line of a pause; the REPL replaces it as it grows. */
+    source = "";
 
-    constructor(gfx: GraphicsSink) {
+    constructor(gfx: GraphicsSink, debug: boolean, private readonly sourceName: string) {
         this.gfx = gfx;
+        if (debug || isatty(0)) this.debug = (session) => this.askDebugger(session);
+    }
+
+    private debuggerExplained = false;
+
+    /** Prompts go to stderr, so redirected program output stays clean. */
+    private askDebugger(session: DebugSession): DebugAction {
+        const { line } = session.pos;
+        if (!this.debuggerExplained) {
+            this.debuggerExplained = true;
+            writeErr(
+                "Отладка: ШАГ или Enter — следующая строка, ПУСК — продолжить, ВЫХОД — закончить,\n" +
+                    "ИМЕНА — показать имена. Можно выполнять предписания: ? Х;  5 -> Х;\n",
+            );
+        }
+        const calls = describeCalls(session.calls);
+        writeErr(`${this.sourceName}:${line}${calls ? ` в ${calls}` : ""}\n  ${this.source.split("\n")[line - 1] ?? ""}\n`);
+
+        while (true) {
+            writeErr("отладка> ");
+            const text = readLineSync();
+            if (text === null) {
+                writeErr("\n");
+                return "run";
+            }
+            if (text.trim() === "") return "step";
+            if (/^\s*имена[\s;]*$/i.test(text)) {
+                for (const { name, value, local } of session.names()) {
+                    writeErr(`  ${name} = ${literal(value)}${local ? "" : "  (общее)"}\n`);
+                }
+                continue;
+            }
+            // Number the command after the program, to tell whose line an error is on.
+            const programLines = this.source.split("\n").length;
+            try {
+                const action = debugCommand(session, text, programLines + 1);
+                if (action) return action;
+            } catch (e) {
+                if (!(e instanceof RapiraError)) throw e;
+                const inCommand = e.pos !== undefined && e.pos.line > programLines;
+                if (inCommand) writeErr(`${e.message}\n  ${text}\n  ${caretIndent(text, e.pos!.col)}^\n`);
+                else reportError(e, this.source, this.sourceName);
+            }
+        }
     }
 
     write(s: string): void {
@@ -160,6 +217,11 @@ function readLineSync(): string | null {
 
 // ---- Pretty error reporting ----
 
+/** Blank out the text before a column, keeping tabs so a caret lines up under it. */
+function caretIndent(line: string, col: number): string {
+    return line.slice(0, col - 1).replace(/[^\t]/g, " ");
+}
+
 function reportError(e: unknown, source: string, sourceName: string): void {
     if (e instanceof RapiraError) {
         const where = e.pos ? `:${e.pos.line}:${e.pos.col}` : "";
@@ -167,9 +229,7 @@ function reportError(e: unknown, source: string, sourceName: string): void {
         if (e.pos) {
             const line = source.split("\n")[e.pos.line - 1] ?? "";
             writeErr(`  ${line}\n`);
-            // Keep tabs so the caret lines up with the source line above.
-            const indent = line.slice(0, e.pos.col - 1).replace(/[^\t]/g, " ");
-            writeErr(`  ${indent}^\n`);
+            writeErr(`  ${caretIndent(line, e.pos.col)}^\n`);
         }
     } else if (e instanceof Error) {
         writeErr(`${sourceName}: ${e.message}\n`);
@@ -199,8 +259,10 @@ function runFile(path: string, args: Args): void {
         die(`cannot read ${path}: ${(e as NodeJS.ErrnoException).code ?? e}`);
     }
     const gfx = args.svgOut ? new BufferingSink() : undefined;
-    const host = new ConsoleHost(gfx ?? noopSink());
+    const host = new ConsoleHost(gfx ?? noopSink(), args.debug, path);
     const interp = new Interpreter(host);
+    host.source = source;
+    if (args.debug) interp.pauseAtStart();
     let ok = true;
     try {
         interp.run(parse(tokenize(source)));
@@ -229,7 +291,7 @@ function noopSink(): GraphicsSink {
 
 function runRepl(args: Args): void {
     const gfx = args.svgOut ? new BufferingSink() : undefined;
-    const host = new ConsoleHost(gfx ?? noopSink());
+    const host = new ConsoleHost(gfx ?? noopSink(), args.debug, "<repl>");
     const interp = new Interpreter(host);
 
     writeOut("РАПИРА/JS. Ctrl-D — выход.\n");
@@ -248,6 +310,7 @@ function runRepl(args: Args): void {
         buffer.length = 0;
         const linesBefore = session.split("\n").length - 1;
         session += src;
+        host.source = session;
         try {
             interp.run(parse(tokenize("\n".repeat(linesBefore) + src)));
         } catch (e) {

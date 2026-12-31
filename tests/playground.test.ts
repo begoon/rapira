@@ -1,9 +1,9 @@
 import { describe, test, expect } from 'bun:test';
 import { runWith } from '../src/interpreter.ts';
 import { EditorState } from '@codemirror/state';
-import { errorRange } from '../web/lib/error-mark.ts';
+import { errorRange } from '../web/lib/editor-marks.ts';
 import { decodeShare, encodeShare } from '../web/lib/share.ts';
-import { PlaygroundHost, inputLines, type Progress } from '../web/lib/playground-host.ts';
+import { Paused, PlaygroundHost, inputLines, type PausedState, type Progress } from '../web/lib/playground-host.ts';
 
 function play(src: string, input = ''): { host: PlaygroundHost; sent: Progress[]; out: () => string; error?: Error } {
   const sent: Progress[] = [];
@@ -105,5 +105,51 @@ describe('shareable links', () => {
   test('a link that unpacks to something huge is rejected', async () => {
     const hash = await encodeShare({ program: ' '.repeat(5_000_000), input: '' });
     await expect(decodeShare(hash)).rejects.toThrow('too large');
+  });
+});
+
+describe('debugging by replay', () => {
+  function replay(src: string, commands: string[], input = '', seed = 1): { out: string; paused?: PausedState } {
+    let out = '';
+    const host = new PlaygroundHost(inputLines(input), (p) => { out += p.output; }, { commands, seed });
+    try {
+      runWith(src, host);
+    } catch (e) {
+      host.flush();
+      if (e instanceof Paused) return { out, paused: e.state };
+      throw e;
+    }
+    host.flush();
+    return { out };
+  }
+
+  test('each command takes the program further', () => {
+    const src = 'ВВОД: Х;\nСТОП;\nХ * 2 -> Х;\n? Х;';
+    expect(replay(src, [], '5')).toEqual({ out: '5\n', paused: { line: 2, calls: [], names: [{ name: 'Х', value: '5', local: false }] } });
+    expect(replay(src, ['ШАГ'], '5').paused?.line).toBe(3);
+    expect(replay(src, ['ШАГ', '10 -> Х'], '5').paused?.names[0]?.value).toBe('10');
+    expect(replay(src, ['ШАГ', '10 -> Х', 'ПУСК'], '5')).toEqual({ out: '5\n20\n' });
+  });
+
+  test('random numbers repeat in a replay, and differ between seeds', () => {
+    const src = 'ДСЧ() -> Х; СТОП; ДСЧ() -> У; СТОП;';
+    const x = (r: { paused?: PausedState }): string | undefined => r.paused?.names[0]?.value;
+    const first = x(replay(src, []));
+    expect(Number(first)).toBeGreaterThanOrEqual(0);
+    expect(Number(first)).toBeLessThan(1);
+    expect(x(replay(src, ['ПУСК']))).toBe(first);
+    expect(x(replay(src, [], '', 2))).not.toBe(first);
+  });
+
+  test('ПАУЗА is not waited for again', () => {
+    const t0 = performance.now();
+    replay('ПАУЗА(100); СТОП; ? 1;', ['ПУСК']);
+    expect(performance.now() - t0).toBeLessThan(1000);
+  });
+
+  test('a wrong command is reported and the program stays paused', () => {
+    const r = replay('СТОП; ? 1;', ['? 1/0']);
+    expect(r.out).toBe('отладка: Деление на 0\n');
+    expect(r.paused?.line).toBe(1);
   });
 });

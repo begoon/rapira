@@ -36,6 +36,9 @@ export class Env {
     this.bindings.set(name, value);
   }
 
+  /** Bindings of this scope only, in order of creation. */
+  own(): IterableIterator<[string, RValue]> { return this.bindings.entries(); }
+
   has(name: string): boolean {
     if (this.bindings.has(name)) return true;
     return this.parent ? this.parent.has(name) : false;

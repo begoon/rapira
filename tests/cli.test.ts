@@ -141,4 +141,20 @@ describe('bundled CLI under Node', () => {
     expect(r.status).toBe(0);
     expect(node(['--bad']).status).toBe(2);
   });
+
+  test('--debug steps through a program; errors in commands and in the program are told apart', () => {
+    const path = program('debug.rap', 'ФУНК Ф(А);\nРЕЗ: 1 / А КНЦ;\n5 -> Х;\n? Х;');
+    const r = node([path, '--debug'], '\n? 1 / 0\n? Ф(0)\nимена\n6 -> Х\nПУСК\n');
+    expect(r.stdout).toBe('6\n');
+    expect(r.stderr).toContain(`${path}:3\n  5 -> Х;`);
+    expect(r.stderr).toContain('Деление на 0\n  ? 1 / 0\n      ^');
+    expect(r.stderr).toContain(`${path}:2:8: Деление на 0`);
+    expect(r.stderr).toContain('Х = 5');
+    expect(r.status).toBe(0);
+  });
+
+  test('СТОП does not take piped data for commands', () => {
+    const r = node([program('stop.rap', 'СТОП; ВВОД: А; ? А;')], '7\n');
+    expect(r.stdout).toBe('СТОП\n7\n');
+  });
 });
