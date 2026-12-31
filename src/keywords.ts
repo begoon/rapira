@@ -78,7 +78,7 @@ export const UNSUPPORTED: ReadonlySet<string> = new Set([
 
 /** What ВКЛ and ВЫКЛ (§35) can also switch in the 1985 text, but not here. */
 export const UNSUPPORTED_MODES: ReadonlySet<string> = new Set([
-  'ВЫВОД', 'ОТЛАДКУ', 'ПРОТОКОЛ', 'ВВОД', 'МОДУЛЬ', 'МЕНЮ',
+  'ПРОТОКОЛ', 'ВВОД', 'МОДУЛЬ', 'МЕНЮ',
 ]);
 
 /** Built-ins of Appendix 3 that we have. They can't be assigned to. Those we added can:

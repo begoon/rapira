@@ -247,6 +247,11 @@ class Parser {
     const on = normalize(text) === 'ВКЛ';
     const next = this.peek(), mode = normalize(next.text);
     if (UNSUPPORTED_MODES.has(mode)) throw new ParseError(msg.unsupported(`${normalize(text)} ${mode}`), pos);
+    if (this.match('OUT') || this.matchWord('ОТЛАДКУ')) {
+      const device = this.parseOutputDirection();
+      if (device.kind === 'default') throw expected(wanted.device, this.peek());
+      return { kind: 'Redirect', on, stream: mode === 'ВЫВОД' ? 'program' : 'debug', device, pos };
+    }
     if (this.matchWord('СЛЕД')) {
       return { kind: 'Trace', on, what: this.matchWord('СТРОК') ? 'lines' : 'calls', names: null, pos };
     }
@@ -292,7 +297,7 @@ class Parser {
       this.match('FILE');
       return { kind: 'file', handle: this.normalizedIdent(wanted.fileName) };
     }
-    return { kind: 'screen' };
+    return { kind: 'default' };
   }
 
   /** Skip a word that isn't reserved, if it comes next. */
@@ -522,7 +527,7 @@ class Parser {
   private parseOutput(): Stmt {
     const t = this.peek();
     let suppress = false;
-    let direction: OutputDirection = { kind: 'screen' };
+    let direction: OutputDirection = { kind: 'default' };
     if (this.match('QUESTION')) {
       // ?items… — shortcut for ВЫВОД :
     } else {

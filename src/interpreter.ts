@@ -1,5 +1,5 @@
 import type {
-  Expr, Stmt, Program, LValue, OutputDirection, Param,
+  Expr, Stmt, Program, LValue, OutputDirection, OutputStream, Param,
   ProcDef, FuncDef, LoopHeader,
 } from './ast.ts';
 import { Env } from './environment.ts';
@@ -11,13 +11,14 @@ import {
   display, displayItem, typeName, arithmetic,
   indexValue, sliceValue, withIndexAssigned, withSliceAssigned, withFieldAssigned,
 } from './values.ts';
-import { RapiraError, RuntimeError, errorText, isStackOverflow, type Pos } from './errors.ts';
+import { FileError, RapiraError, RuntimeError, errorText, isStackOverflow, type Pos } from './errors.ts';
 import { STANDARD, TAKES_FILE, UNSUPPORTED, normalize } from './keywords.ts';
 import { msg } from './messages.ts';
 import { type GraphicsSink, NullSink, BufferingSink } from './graphics.ts';
 import { registerGraphics } from './stdlib/gfx.ts';
 import { literal, type DebugAction, type DebugName, type DebugSession } from './debug.ts';
 import { type FileHandle, type FileSystem, InMemoryFileSystem } from './fs.ts';
+import { Printer } from './printer.ts';
 import { DataReader, wordValue } from './data.ts';
 
 // ---- Host interface ----
@@ -25,8 +26,6 @@ import { DataReader, wordValue } from './data.ts';
 export interface Host {
   /** Write text to the output stream (no implicit newline). */
   write(s: string): void;
-  /** Write the platform line separator. */
-  writeln(): void;
   /** Read one line of input (without the trailing newline); null at end of input. */
   readLine(): string | null;
   /** The next key pressed, as one symbol; null at end of input. With `wait` false, returns
@@ -55,7 +54,6 @@ export class BufferedHost implements Host {
   /** Captured ПАУЗА durations (ms) so tests can assert without sleeping. */
   pauses: number[] = [];
   write(s: string): void { this.out += s; }
-  writeln(): void { this.out += '\n'; }
   readLine(): string | null { return this.inputLines.shift() ?? null; }
   /** Keys for КЛАВ and НАЖАТО; '' stands for a moment when none is pressed. */
   keys: string[] = [];
@@ -268,6 +266,9 @@ function findCall(e: Expr): boolean {
   }
 }
 
+/** What ВКЛ and ВЫКЛ call each kind of output. */
+const STREAM_NAMES: Record<OutputStream, 'ВЫВОД' | 'ОТЛАДКУ'> = { program: 'ВЫВОД', debug: 'ОТЛАДКУ' };
+
 /** Kinds of values in КАТАЛОГ ИМЕН. */
 const SHORT_KINDS: Record<RValue['kind'], string> = {
   int: 'ЦЕЛ', real: 'ДРОБ', text: 'ТЕКСТ', logical: 'ЛОГ', tuple: 'КОРТ', set: 'МНОЖ', record: 'ЗАПИСЬ',
@@ -313,10 +314,17 @@ export class Interpreter {
   private traceLines = false;
   private lastTraced: Stmt | null = null;
 
-  /** What the line being printed holds: nothing yet, a program's text, or line numbers. */
-  private line: 'new' | 'text' | 'numbers' = 'new';
+  private readonly console: Printer;
+  private readonly files = new WeakMap<FileHandle, Printer>();
+  /** ВКЛ ВЫВОД and ВКЛ ОТЛАДКУ: where each kind of output goes, unless a statement says. */
+  private readonly outputs: Record<OutputStream, Set<'screen' | 'paper' | FileHandle>> = {
+    program: new Set(['screen']), debug: new Set(['screen']),
+  };
+  /** For errors in tracing, which has no position of its own. */
+  private current: Stmt | null = null;
 
   constructor(private readonly host: Host) {
+    this.console = new Printer((text) => host.write(text));
     defineNativeFns(this.global);
     registerGraphics(this.global, host.gfx ?? new NullSink());
     this.registerHostNatives();
@@ -440,8 +448,8 @@ export class Interpreter {
       if (e === EXIT || e === QUIT) return;
       throw e;
     } finally {
-      this.endNumbers();
-      this.line = 'new';
+      this.console.endNumbers();
+      this.console.startLine();
       this.stepping = false;
       this.calls = [];
     }
@@ -449,29 +457,58 @@ export class Interpreter {
 
   // -------- output and tracing --------
 
+  /** Messages of the system, such as prompts, always go to the console. */
   private write(text: string): void {
-    if (text === '') return;
-    this.endNumbers();
-    this.host.write(text);
-    this.line = text.endsWith('\n') ? 'new' : 'text';
+    this.console.write(text);
   }
 
   private readLine(): string | null {
     const line = this.host.readLine();
-    if (line !== null) this.line = 'new'; // what is typed ends with Enter
+    if (line !== null) this.console.startLine(); // what is typed ends with Enter
     return line;
+  }
+
+  /** Print on every device that `stream` is directed to. */
+  private send(stream: OutputStream, pos: Pos | undefined, print: (printer: Printer) => void): void {
+    const devices = this.outputs[stream];
+    if (devices.has('screen') || devices.has('paper')) print(this.console); // we have no printer
+    for (const file of devices) {
+      if (typeof file === 'string') continue;
+      try {
+        print(this.filePrinter(file));
+      } catch (e) {
+        if (!(e instanceof FileError)) throw e;
+        for (const other of Object.values(this.outputs)) other.delete(file); // so says the manual
+        throw new RuntimeError(msg.outputFileClosed(STREAM_NAMES[stream], file.name), pos);
+      }
+    }
+  }
+
+  private filePrinter(file: FileHandle): Printer {
+    let printer = this.files.get(file);
+    if (!printer) this.files.set(file, printer = new Printer((text) => this.host.fs!.writeText(file, text)));
+    return printer;
+  }
+
+  private redirect(s: Stmt & { kind: 'Redirect' }, env: Env): void {
+    const devices = this.outputs[s.stream];
+    let device: 'screen' | 'paper' | FileHandle;
+    if (s.device.kind === 'file') {
+      const fs = this.requireFs(s.pos);
+      const file = device = this.fileNamed(s.device.handle, env);
+      if (s.on || !devices.has(file)) { // a closed file can still be switched off
+        this.fileOp(`${s.on ? 'ВКЛ' : 'ВЫКЛ'} ${STREAM_NAMES[s.stream]}`, s.pos, () => fs.tell(file)); // fails if it isn't open
+      }
+    } else {
+      device = s.device.kind;
+    }
+    if (s.on) devices.add(device);
+    else devices.delete(device);
   }
 
   /** A message of ПРОКРУТКА or СЛЕД, always on a line of its own. */
   private writeTrace(text: string): void {
-    if (this.line === 'text') this.host.writeln();
-    this.write(`${text}\n`);
-  }
-
-  private endNumbers(): void {
-    if (this.line !== 'numbers') return;
-    this.host.writeln();
-    this.line = 'new';
+    this.send('debug', this.current?.pos, (printer) => printer.message(text));
   }
 
   private setTrace(s: Stmt & { kind: 'Trace' }): void {
@@ -497,9 +534,7 @@ export class Interpreter {
     const last = this.lastTraced;
     if (last && s !== last && s.pos.line === last.pos.line) return;
     this.lastTraced = s;
-    if (this.line === 'text') this.host.writeln();
-    this.host.write(`${this.line === 'numbers' ? ' ' : ''}#${s.pos.line}`);
-    this.line = 'numbers';
+    this.send('debug', s.pos, (printer) => printer.lineNumber(s.pos.line));
   }
 
   /** Report a value given to `name`, or to a part of it. */
@@ -526,7 +561,7 @@ export class Interpreter {
 
   private pauseAt(s: Stmt, env: Env): void {
     if (!this.host.debug || this.paused) return;
-    this.endNumbers();
+    this.console.endNumbers();
     this.stepping = false;
     this.paused = true;
     let action: DebugAction;
@@ -577,12 +612,14 @@ export class Interpreter {
 
   private evalStmt(s: Stmt, env: Env): void {
     this.host.checkpoint?.();
+    this.current = s;
     if (this.stepping) this.stepTo(s, env);
     if (this.traceLines) this.traceLine(s);
     switch (s.kind) {
       case 'Empty': return;
       case 'Trace': return this.setTrace(s);
       case 'Protect': return this.setProtection(s, env);
+      case 'Redirect': return this.redirect(s, env);
       case 'Catalogue': return this.printTo(s.direction, this.catalogue(s.all, env), env, s.pos);
       case 'Stop':
         if (this.host.debug) this.pauseAt(s, env);
@@ -846,13 +883,15 @@ export class Interpreter {
   }
 
   private printTo(direction: OutputDirection, text: string, env: Env, pos: Pos): void {
-    if (direction.kind === 'file') {
-      const fs = this.requireFs(pos);
-      const handle = this.fileNamed(direction.handle, env);
-      this.fileOp('ВЫВОД В ФАЙЛ', pos, () => fs.writeText(handle, text));
-      return;
+    if (direction.kind === 'default') {
+      this.send('program', pos, (printer) => printer.write(text));
+    } else if (direction.kind === 'file') {
+      this.requireFs(pos);
+      const file = this.fileNamed(direction.handle, env);
+      this.fileOp('ВЫВОД В ФАЙЛ', pos, () => this.filePrinter(file).write(text));
+    } else {
+      this.console.write(text); // there is no printer, so НА БУМАГУ comes here too
     }
-    this.write(text); // there is no printer, so НА БУМАГУ comes here too
   }
 
   private evalInput(s: Stmt & { kind: 'Input' }, env: Env): void {

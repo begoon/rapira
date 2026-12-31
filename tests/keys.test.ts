@@ -23,7 +23,7 @@ describe('КЛАВ and НАЖАТО', () => {
   });
 
   test('a host that can not read keys says so', () => {
-    const host = { write() {}, writeln() {}, readLine: () => null };
+    const host = { write() {}, readLine: () => null };
     for (const name of ['КЛАВ', 'НАЖАТО']) {
       expect(() => new Interpreter(host).run(parse(tokenize(`? ${name}();`)))).toThrow(`${name} есть в описании`);
     }

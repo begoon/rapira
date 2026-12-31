@@ -174,6 +174,18 @@ Real numbers from 10¹⁵ up that have a fraction, all real numbers from 10²¹ 
 
 `НА ЭКРАН` and `НА БУМАГУ` both write to standard output. For files, see *File I/O* below.
 
+**Switching the output** (§35; programmer's manual, §5.8.2). `ВКЛ ВЫВОД В ФАЙЛ Ф;` sends everything the program prints to the open file `Ф` as well, until `ВЫКЛ ВЫВОД В ФАЙЛ Ф;`. The screen stays on; `ВЫКЛ ВЫВОД НА ЭКРАН;` turns it off:
+
+```rapira
+ОТКРЫТЬ "отчёт.txt" КАК Ф;
+ВКЛ ВЫВОД В ФАЙЛ Ф;      (* на экран и в файл *)
+ВЫКЛ ВЫВОД НА ЭКРАН;     (* только в файл *)
+? "ИТОГИ";
+ВЫВОД НА ЭКРАН: "ГОТОВО"; (* одна строка только на экран *)
+```
+
+A direction in `ВЫВОД` or `КАТАЛОГ` applies to that statement alone. `ВКЛ ОТЛАДКУ` and `ВЫКЛ ОТЛАДКУ` do the same for the messages of `СЛЕД` and `ПРОКРУТКУ`. Input prompts, the questions of `ЧАСТ ЗАЩИТУ` and error messages always go to the screen. The file must be open; if it is closed while output goes to it, the next output is an error. The Agat allowed at most three files at a time, we set no limit. `ВКЛ ПРОТОКОЛ` (everything, with the dialogue itself) and `ВКЛ ВВОД` are not implemented.
+
 ### Input (§31)
 
 ```rapira
@@ -506,7 +518,7 @@ The line shown is the one about to be executed. Statements sharing a line are on
 | `ВКЛ СЛЕД;` | each call of the program's own procedures and functions, `ЦЕЛЬ(12)`, and its end: `ЦЕЛЬ => 5`, or `КОНЕЦ РАБОТЫ "СТРЕЛА"` for a procedure |
 | `ВКЛ СЛЕД СТРОК;` | the numbers of the lines executed: `#12 #13 #25` |
 
-`ПРОКРУТКУ ИМЕН` is the same as `ПРОКРУТКУ`. Names count wherever they are, also as loop variables and parameters written to. `ВЫКЛ СЛЕД` turns off `СЛЕД СТРОК` too. After `ВКЛ ПРОКРУТКУ;`, `ВЫКЛ ПРОКРУТКУ: А;` leaves out `А`. Messages go to the program's output, each on a line of its own, and long values are cut. The words are not reserved. The other settings of `ВКЛ`, except `ЗАЩИТУ`, are not implemented.
+`ПРОКРУТКУ ИМЕН` is the same as `ПРОКРУТКУ`. Names count wherever they are, also as loop variables and parameters written to. `ВЫКЛ СЛЕД` turns off `СЛЕД СТРОК` too. After `ВКЛ ПРОКРУТКУ;`, `ВЫКЛ ПРОКРУТКУ: А;` leaves out `А`. Messages go to the screen, or where `ВКЛ ОТЛАДКУ` sends them (see *Output*), each on a line of its own, and long values are cut. The words are not reserved.
 
 **Names in use** (§34; manual, §5.2.1). `КАТАЛОГ ИМЕН;` prints the program's procedures and functions, then the names that have a value, with the kind of each. `КАТАЛОГ ВСЕХ ИМЕН;` adds names whose value is `.пусто`. `НА ЭКРАН` or `В ФАЙЛ Ф` may follow. In a routine its own names come first.
 
@@ -533,7 +545,7 @@ Reading a name that has no value gives `.пусто` (§2.4), so a misspelled na
 - File-state operators `ЗАПЕРЕТЬ`, `ОТПЕРЕТЬ`
 - `ВВОД ИЗ ДЗУ` and `ДЗУ` (disk storage; not modelled)
 - `НА БУМАГУ` printer direction (currently falls back to stdout)
-- `ВКЛ` and `ВЫКЛ` for anything but `СЛЕД`, `ПРОКРУТКУ` and `ЗАЩИТУ` (redirecting output and input, logging), `КАТАЛОГ ФАЙЛОВ`, `ЗАПУСК`
+- `ВКЛ` and `ВЫКЛ` for `ВВОД`, `ПРОТОКОЛ` and `МЕНЮ` (switching the input, logging the dialogue), `КАТАЛОГ ФАЙЛОВ`, `ЗАПУСК`
 - `РУЧКА`, `КНОПКА` (game paddles)
 - `АДРЧ`, `АДРЗ`, `АДРВЫЗ` (memory and machine code)
 - `ОКСИМ`, `ЭКЦВ` (reading the screen back)

@@ -43,10 +43,16 @@ export type LoopHeader =
   | { kind: 'ForIn';    varName: string; collection: Expr;                                          pos: Pos };
 
 export interface OutputItem { expr: Expr; width: Expr | null; precision: Expr | null }
+/** What a program prints, or the messages of ПРОКРУТКА and СЛЕД. */
+export type OutputStream = 'program' | 'debug';
 /** A name in the list of a ВКЛ or ВЫКЛ. */
 export interface ListedName { name: string; pos: Pos }
 
+/** `default` is wherever ВКЛ ВЫВОД has directed the output; the others are for one statement. */
 export type OutputDirection =
+  | { kind: 'default' }
+  | OutputDevice;
+export type OutputDevice =
   | { kind: 'screen' }
   | { kind: 'paper' }
   | { kind: 'file'; handle: string };
@@ -89,6 +95,8 @@ export type Stmt =
   | { kind: 'Stop';   pos: Pos }
   /** ВКЛ [ЧАСТ] ЗАЩИТУ, and with null ВЫКЛ ЗАЩИТУ. */
   | { kind: 'Protect'; level: 'full' | 'ask' | null; names: ListedName[]; pos: Pos }
+  /** ВКЛ and ВЫКЛ of ВЫВОД ('program') and ОТЛАДКУ ('debug') for one device. */
+  | { kind: 'Redirect'; on: boolean; stream: OutputStream; device: OutputDevice; pos: Pos }
   /** КАТАЛОГ [ВСЕХ] ИМЕН. */
   | { kind: 'Catalogue'; all: boolean; direction: OutputDirection; pos: Pos }
   /** ВКЛ and ВЫКЛ of ПРОКРУТКУ (names; null for all of them), СЛЕД and СЛЕД СТРОК. */

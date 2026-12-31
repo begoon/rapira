@@ -116,6 +116,16 @@ If the program stops with an error, the file has what was drawn before it.
 
 Unlike the playground on this site, a program here can read and write files with `ОТКРЫТЬ`, `ЗАКРЫТЬ`, `ВЫВОД В ФАЙЛ` and `ВВОД ИЗ ФАЙЛА`, and delete them with `СТЕРЕТЬ`. File names are relative to the directory you run the command in. See the [reference](../../SPEC.md#file-io) for details.
 
+To put everything a program prints into a file, use `ВКЛ ВЫВОД В ФАЙЛ`:
+
+```rapira
+ОТКРЫТЬ "отчёт.txt" КАК Ф;
+ВКЛ ВЫВОД В ФАЙЛ Ф;
+? "ИТОГИ";
+```
+
+The output still appears on the screen; `ВЫКЛ ВЫВОД НА ЭКРАН;` turns that off.
+
 If you stop a program with Ctrl-C, whatever it has written to its files is saved.
 
 A program has access to your files and can delete them for good, so read other people's programs before you run them.

@@ -98,7 +98,6 @@ export class PlaygroundHost implements Host {
     this.sendSoon();
   }
 
-  writeln(): void { this.write('\n'); }
 
   /** Input is echoed, so the output reads like a terminal session. */
   readLine(): string | null {

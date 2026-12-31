@@ -47,6 +47,7 @@ src/                     interpreter core — pure, no I/O dependencies
   picture.ts             a drawing as pixels: the canvas, and SVG files of drawings with ОБЛ
   check.ts               warnings before a run: names that are never given a value
   debug.ts               step debugger commands (СТОП / ШАГ / ПУСК / ВЫХОД)
+  printer.ts             one output device: keeps program text and traces on separate lines
   fs.ts                  FileSystem capability + InMemoryFileSystem
   stdlib/gfx.ts          documented Agat graphics primitives + Чертёжник turtle
   keywords.ts            bilingual lookup table (Russian-only — "bilingual" is a misnomer left over from earlier; do not add English keywords)
@@ -126,7 +127,7 @@ CLI **and** web worker both use `Atomics.wait` on a fresh `SharedArrayBuffer` fo
 
 ### Tracing
 
-`ВКЛ СЛЕД` and `ПРОКРУТКУ` print from the interpreter, each message on its own line. So write program output with `Interpreter.write`, not `host.write`, and give variables their values through `Interpreter.assign` (or call `traceValue`), or the trace misses them.
+`ВКЛ СЛЕД` and `ПРОКРУТКУ` print from the interpreter, each message on its own line. `ВКЛ ВЫВОД` and `ОТЛАДКУ` direct the two kinds of output to devices, each with a `Printer` (`src/printer.ts`). So write program output with `Interpreter.printTo`, traces with `writeTrace`, and prompts, which always go to the console, with `Interpreter.write`, never `host.write`, and give variables their values through `Interpreter.assign` (or call `traceValue`), or the trace misses them.
 
 ### CLI must work under plain Node, not just Bun
 
@@ -210,7 +211,7 @@ These are listed in `SPEC.md`'s "Deferred from MVP" section. If you implement an
 - `КЛАВ`, `НАЖАТО` in the playground (they work in the CLI) — a run can't wait for the page; same reason as typed `ВВОД`
 - Hardware-bound built-ins (`АДРЧ`, `АДРЗ`, `АДРВЫЗ`, `РУЧКА`, `КНОПКА`, `ДЗУ`)
 - `ОКСИМ`, `ЭКЦВ` — read pixel/colour from a framebuffer we don't keep
-- `ВКЛ`/`ВЫКЛ` other than `СЛЕД`, `ПРОКРУТКУ` and `ЗАЩИТУ`, `КАТАЛОГ ФАЙЛОВ`, `ЗАПУСК` — redirection, shell ops
+- `ВКЛ`/`ВЫКЛ` of `ВВОД`, `ПРОТОКОЛ` and `МЕНЮ`, `КАТАЛОГ ФАЙЛОВ`, `ЗАПУСК` — switching the input, logging the dialogue, shell ops
 - `РЖМ` (graphics modes) — we have one mode; `СИМРИС` stands in for ГЦС by drawing on 8 × 8 pixel cells
 - Compound names (`А'Б`) — parsed, an error at run time
 

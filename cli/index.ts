@@ -214,9 +214,6 @@ class ConsoleHost implements Host {
     write(s: string): void {
         writeOut(s);
     }
-    writeln(): void {
-        writeOut("\n");
-    }
 
     feedLines(lines: string[]): void {
         this.inputBuffer.push(...lines);
