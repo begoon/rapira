@@ -21,13 +21,18 @@ A TypeScript / Bun interpreter for **РАПИРА** — the Soviet educational p
 ВСЕ;
 ```
 
-## What's in the box
+## Overview
 
-- **Interpreter core** (`src/`) — lexer, parser, tree-walking evaluator. Faithful to the 1985 Agat dialect: Russian-only keywords, case-insensitive identifiers, `(* … *)` block comments, `;` statement separator, three compound types (tuples `< >`, sets `<* *>`, records `<¤ ¤>`), three-arrow procedure parameter scheme (`name` / `name =>` / `<=> name`), trailing `РЕЗ:` for function results.
-- **CLI** (`cli/`) — `rapira FILE.rap` runs a program, `rapira` drops into a multi-line REPL, `--svg PATH` captures turtle graphics as SVG.
-- **Web playground** (`web/`) — vanilla HTML + CodeMirror 6 + Web Worker, light/dark theme, Russian and English interface, input box for `ВВОД`, Run/Stop buttons, errors marked in the editor, step debugger, shareable links, example selector loading from `tests/snippets/`. Build with `bun build`, output sits in `docs/` ready for GitHub Pages. Live at <https://rapira-lang.org>.
-- **Snippet test pipeline** (`tests/snippets/`) — `.rap` files diffed against sibling `.expected.txt` / `.expected.svg` on every run of `bun test`.
-- **Чертёжник turtle** — Soviet "Draftsman" executor exposed as ordinary Rapira procedures (`ВПЕРЕД`, `НАЗАД`, `НАПРАВО`, `НАЛЕВО`, `ПЕРО_ВНИЗ`, `ПЕРО_ВВЕРХ`, `ДОМОЙ`, `В_ТОЧКУ`, `КУРС`). Layered on top of the same `GfxEvent` stream as the documented graphics primitives (`ЛИН`, `ПРЯМ`, `ОБЛ`, etc.) so the CLI's SVG renderer and the playground's canvas renderer draw identical output.
+The interpreter follows the 1985 description of the language: Russian keywords, case-insensitive names, tuples `< >`, sets `<* *>` and records `<¤ ¤>`, procedures with input, output and in-out parameters, and functions that end with `РЕЗ:`. [`SPEC.md`](./SPEC.md) lists what is supported and where it differs from the original.
+
+You can use it in two ways:
+
+- In the browser, at <https://rapira-lang.org>. The editor runs programs as you type, marks errors, steps through code line by line and makes links for sharing. It is available in Russian and English.
+- On the command line, with `npx rapira`. It runs `.rap` files, has an interactive mode, can work with files and saves drawings as SVG.
+
+Both support graphics: the original drawing procedures (`ЛИН`, `ПРЯМ`, `ОБЛ` and others) and a turtle, Чертёжник, with commands such as `ВПЕРЕД` and `НАПРАВО`.
+
+The source is in `src/` (interpreter), `cli/` (command line) and `web/` (site). Programs in `tests/snippets/` serve both as tests and as the examples on the site.
 
 ## Install
 
@@ -54,7 +59,7 @@ For local development you'll want Bun (it runs the tests and the dev server nati
 
 ```sh
 bun install
-bun test                                      # 129 tests across 9 files
+bun test                                      # run the tests
 bun run cli/index.ts examples/factorial.rap   # ФАКТ(0..7)
 bun run cli/index.ts FILE.rap --debug          # step debugger: ШАГ, ПУСК, ВЫХОД
 bun run dev                                   # playground on http://localhost:10000
