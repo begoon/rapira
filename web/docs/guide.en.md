@@ -227,13 +227,14 @@ The turtle is called Чертёжник ("draftsman"). It crawls over a 256 × 2
 ВСЕ;
 ```
 
-`ВПЕРЕД` and `НАЗАД` move it forward and back, `НАПРАВО` and `НАЛЕВО` turn it right and left by an angle in degrees, and `ПЕРО_ВВЕРХ()` and `ПЕРО_ВНИЗ()` lift and lower the pen. `ЦВЕТ` sets the colour. You can also draw by coordinates: `ЛИН` draws a line and `ПРЯМ` a rectangle.
+`ВПЕРЕД` and `НАЗАД` move it forward and back, `НАПРАВО` and `НАЛЕВО` turn it right and left by an angle in degrees, and `ПЕРО_ВВЕРХ()` and `ПЕРО_ВНИЗ()` lift and lower the pen. `ЦВЕТ` sets the colour. You can also draw by coordinates: `ЛИН` draws a line, `ПРЯМ` a rectangle and `ДУГА` an arc or a circle.
 
 ```rapira-run
 ЦВЕТ(4);
 ПРЯМ(80, 130, 180, 200);
 ЛИН(80, 130, 130, 80);
 ЛИН(130, 80, 180, 130);
+ДУГА(130, 110, 10, 10, 0, 360);
 ```
 
 ## Running it on your computer

@@ -4,6 +4,11 @@ What changed for people who use Rapira, on the command line (`npx rapira`) and a
 
 ## Unreleased
 
+### Added
+
+- `ДУГА` draws arcs, circles and ellipses, as in the 1985 programmer's manual: `ДУГА(128, 128, 50, 50, 0, 360);` is a circle.
+- Ten more examples in the playground: a snowman, a pie chart, a tree, the graph of the sine, a times table, prime numbers, sorting, the Tower of Hanoi, palindromes and counting letters.
+
 ## 0.10.0 — 2026-12-31
 
 ### Changed

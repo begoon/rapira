@@ -171,6 +171,38 @@ describe('text and symbols on a drawing', () => {
     expect(() => run('СИМРИС("аб");')).toThrow('СИМРИС ожидает текст из одной литеры или пустой');
   });
 
+  const arc = (args: string): string[] => at(picture(`ДУГА(${args});`), 0, 0, 7, 7);
+  const RIGHT = ['...##..', '.....#.', '......#', '......#', '......#', '.....#.', '...##..'];
+
+  test('ДУГА goes anticlockwise, past 360° if need be', () => {
+    expect(arc('3, 3, 3, 3, 0, 360')).toEqual(['..###..', '.#...#.', '#.....#', '#.....#', '#.....#', '.#...#.', '..###..']);
+    expect(arc('3, 3, 3, 3, 0, 90')).toEqual([...RIGHT.slice(0, 4), ...Array(3).fill('.......')]);
+    for (const angles of ['-90, 90', '270, 90', '270, 450', '-90.0, 90.0']) expect(arc(`3, 3, 3, 3, ${angles}`)).toEqual(RIGHT);
+    expect(arc('3, 3, 3, 3, 90, 0').join('').match(/#/g)!.length).toBeGreaterThan(8);
+  });
+
+  test('ДУГА: a whole turn, a point, and an ellipse without a height', () => {
+    const circle = arc('3, 3, 3, 3, 0, 360');
+    for (const angles of ['360, 0', '45, 405', '0, 1000']) expect(arc(`3, 3, 3, 3, ${angles}`)).toEqual(circle);
+    expect(arc('3, 3, 3, 3, 90, 90').join('\n')).toBe(['...#...', ...Array(6).fill('.......')].join('\n'));
+    expect(arc('3, 3, 3, 0, 0, 360')[3]).toBe('#######');
+    expect(arc('3, 3, 0, 0, 0, 360').join('').match(/#/g)).toHaveLength(1);
+  });
+
+  test('ДУГА follows МТБ and ОТСЧЕТ; 90° stays up, 0° is where X grows', () => {
+    const shape = (setup: string): string[] => at(picture(`ОТСЧЕТ(3, 3); ${setup} ДУГА(0, 0, 3, 3, -90, 90);`), 0, 0, 7, 7);
+    expect(shape('МТБ(1, 1);')).toEqual(RIGHT);
+    expect(shape('МТБ(1, -1);')).toEqual(RIGHT);
+    expect(shape('МТБ(-1, 1);')).toEqual(RIGHT.map((row) => [...row].reverse().join('')));
+  });
+
+  test('ДУГА with СИМРИС, a huge radius, and wrong arguments', () => {
+    expect(at(picture('СИМРИС("L"); ДУГА(4, 4, 1, 1, 0, 360);'), 0, 0, 8, 8)).toEqual(L.map((row) => `.${row}.`));
+    expect(picture('ДУГА(0, 1000000000, 1000000000, 1000000000, 0, 360);')[0]).toBe('#'.repeat(256));
+    expect(() => run('ДУГА(1, 1, -5, 5, 0, 90);')).toThrow('ДУГА: радиус не может быть отрицательным (получено: -5)');
+    expect(() => run('ДУГА(1, 1, 5, 5, "а", 90);')).toThrow('ДУГА');
+  });
+
   test('every letter has a shape of its own', () => {
     const letters = [...'АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯабвгдеёжзийклмнопрстуфхцчшщъыьэюя'];
     expect(new Set(letters.map((c) => glyph(c).join())).size).toBe(letters.length);

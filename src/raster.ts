@@ -1,10 +1,10 @@
 /**
- * What ТКС and drawing with a symbol (СИМРИС) come to in pixels. Shared by the
+ * What ДУГА, ТКС and drawing with a symbol (СИМРИС) come to in pixels. Shared by the
  * SVG and canvas renderers, so that they draw the same picture.
  */
 
 import { GLYPH_HEIGHT, GLYPH_WIDTH, glyph } from './font.ts';
-import type { TextEvent } from './graphics.ts';
+import type { ArcEvent, TextEvent } from './graphics.ts';
 
 export interface Box { x: number; y: number; w: number; h: number }
 
@@ -69,6 +69,64 @@ export function lineCells(x1: number, y1: number, x2: number, y2: number, width:
 export function rectCells(x1: number, y1: number, x2: number, y2: number, width: number, height: number): Box[] {
   return [[x1, y1, x2, y1], [x2, y1, x2, y2], [x2, y2, x1, y2], [x1, y2, x1, y1]]
     .flatMap(([ax, ay, bx, by]) => lineCells(ax!, ay!, bx!, by!, width, height));
+}
+
+const mod360 = (degrees: number): number => ((degrees % 360) + 360) % 360;
+
+/** The pixels of an arc, one box each. `x`, `y` and the radii of `arc` are in pixels already.
+ *  A full turn or more is the whole ellipse; if the end is behind the start, the arc goes on past 360°. */
+export function arcPixels(arc: Omit<ArcEvent, 'type'>, width: number, height: number): Box[] {
+  const { x: cx, y: cy, rx, ry, from, to } = arc;
+  const turn = to - from;
+  const sweep = turn >= 360 ? 360 : turn !== 0 && mod360(turn) === 0 ? 360 : mod360(turn);
+  const pixels = new Map<number, Box>();
+  // Offsets from the centre, `up` against the y axis.
+  const plot = (right: number, up: number): void => {
+    const x = cx + Math.sign(right) * Math.round(Math.abs(right));
+    const y = cy - Math.sign(up) * Math.round(Math.abs(up));
+    if (x >= 0 && y >= 0 && x < width && y < height) pixels.set(y * width + x, { x, y, w: 1, h: 1 });
+  };
+  const plotInside = (right: number, up: number): void => {
+    const angle = (Math.atan2(up * rx, right * ry) * 180) / Math.PI;
+    if (mod360(angle - from) <= sweep) plot(right, up);
+  };
+  for (const angle of [from, from + sweep]) {
+    const radians = (angle * Math.PI) / 180;
+    plot(rx * Math.cos(radians), ry * Math.sin(radians));
+  }
+  // Going through the canvas, not along the arc, keeps a huge radius cheap. Each column gives
+  // the parts nearer to level and each row the steeper ones, with one step of overlap.
+  if (rx > 0) {
+    for (let x = 0; x < width; x++) {
+      const right = x - cx;
+      if (Math.abs(right) > rx) continue;
+      const up = ry * Math.sqrt(1 - (right / rx) ** 2);
+      if ((Math.abs(right) - 1) * ry * ry > up * rx * rx) continue;
+      plotInside(right, up);
+      plotInside(right, -up);
+    }
+  }
+  if (ry > 0) {
+    for (let y = 0; y < height; y++) {
+      const up = cy - y;
+      if (Math.abs(up) > ry) continue;
+      const right = rx * Math.sqrt(1 - (up / ry) ** 2);
+      if ((Math.abs(up) - 1) * rx * rx > right * ry * ry) continue;
+      plotInside(right, up);
+      plotInside(-right, up);
+    }
+  }
+  return [...pixels.values()].sort((a, b) => a.y - b.y || a.x - b.x);
+}
+
+/** The cells that hold any of these pixels. */
+export function cellsOf(pixels: Box[]): Box[] {
+  const cells = new Map<string, Box>();
+  for (const p of pixels) {
+    const x = Math.floor(p.x / CELL) * CELL, y = Math.floor(p.y / CELL) * CELL;
+    cells.set(`${x},${y}`, { x, y, w: CELL, h: CELL });
+  }
+  return [...cells.values()];
 }
 
 /** The symbol inside a cell, one pixel a dot. The cell itself is cleared first: it holds one symbol. */

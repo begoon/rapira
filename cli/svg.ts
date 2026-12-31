@@ -9,7 +9,7 @@
 
 import type { GfxEvent } from '../src/graphics.ts';
 import { AGAT_PALETTE } from '../src/graphics.ts';
-import { lineCells, rectCells, symbolDots, textDots, type Box } from '../src/raster.ts';
+import { arcPixels, cellsOf, lineCells, rectCells, symbolDots, textDots, type Box } from '../src/raster.ts';
 
 export interface SvgOptions {
   width?: number;
@@ -76,6 +76,18 @@ export function eventsToSvg(events: ReadonlyArray<GfxEvent>, opts: SvgOptions = 
         const x = Math.min(x1, x2), y = Math.min(y1, y2);
         const w = Math.abs(x2 - x1), h = Math.abs(y2 - y1);
         elems.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" stroke="${s.stroke}" fill="none"/>`);
+        break;
+      }
+      case 'arc': {
+        // Negative scales turn the axes round. 90° stays up, and 0° points where x grows.
+        const mirrored = s.scaleX < 0;
+        const pixels = arcPixels({
+          x: tx(ev.x), y: ty(ev.y),
+          rx: Math.round(ev.rx * Math.abs(s.scaleX)), ry: Math.round(ev.ry * Math.abs(s.scaleY)),
+          from: mirrored ? 180 - ev.to : ev.from, to: mirrored ? 180 - ev.from : ev.to,
+        }, width, height);
+        if (s.symbol) drawCells(cellsOf(pixels));
+        else boxes(pixels, s.fill);
         break;
       }
       case 'fill':

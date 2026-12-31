@@ -6,7 +6,7 @@
 
 import type { GfxEvent } from '../../src/graphics.ts';
 import { AGAT_PALETTE } from '../../src/graphics.ts';
-import { lineCells, rectCells, symbolDots, textDots, type Box } from '../../src/raster.ts';
+import { arcPixels, cellsOf, lineCells, rectCells, symbolDots, textDots, type Box } from '../../src/raster.ts';
 
 interface State {
   stroke: string;
@@ -82,6 +82,18 @@ export function startRendering(canvas: HTMLCanvasElement): (events: ReadonlyArra
           ctx.strokeStyle = s.stroke;
           ctx.lineWidth = 1;
           ctx.strokeRect(x + 0.5, y + 0.5, w, h);
+          break;
+        }
+        case 'arc': {
+          // Negative scales turn the axes round. 90° stays up, and 0° points where x grows.
+          const mirrored = s.scaleX < 0;
+          const pixels = arcPixels({
+            x: px(ev.x), y: py(ev.y),
+            rx: Math.round(ev.rx * Math.abs(s.scaleX)), ry: Math.round(ev.ry * Math.abs(s.scaleY)),
+            from: mirrored ? 180 - ev.to : ev.from, to: mirrored ? 180 - ev.from : ev.to,
+          }, width, height);
+          if (s.symbol) drawCells(cellsOf(pixels));
+          else boxes(pixels, s.fill);
           break;
         }
         case 'fill':

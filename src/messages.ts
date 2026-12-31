@@ -263,6 +263,10 @@ export const msg = {
   badArgument: (name: string) => say(`${name}: недопустимое значение аргумента`, `${name}: invalid argument value`),
   undefinedFor: (name: string, value: string) => say(`${name} не определён для ${value}`, `${name} is not defined for ${value}`),
   noSuchCharacter: (code: bigint) => say(`АЛФ: нет литеры с кодом ${code}`, `АЛФ: there is no character with code ${code}`),
+  negativeRadius: (n: number) => say(
+    `ДУГА: радиус не может быть отрицательным (получено: ${n})`,
+    `ДУГА: a radius can't be negative (got: ${n})`,
+  ),
   badColour: (index: number) => say(`ЦВЕТ: индекс ${index} вне 0..15`, `ЦВЕТ: index ${index} is outside 0..15`),
   badTextColour: (index: number) =>
     say(`ТКС: цвет ${index} — не 0..15 и не 255 (без цвета)`, `ТКС: colour ${index} is neither 0..15 nor 255 (no colour)`),

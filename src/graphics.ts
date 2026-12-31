@@ -15,6 +15,7 @@ export type GfxEvent =
   | { type: 'point'; x: number; y: number }
   | { type: 'line'; x1: number; y1: number; x2: number; y2: number }
   | { type: 'rect'; x1: number; y1: number; x2: number; y2: number }
+  | ArcEvent
   | { type: 'fill'; x: number; y: number }
   | { type: 'window'; x1: number; y1: number; x2: number; y2: number }
   | { type: 'cursor'; x: number; y: number }
@@ -23,6 +24,14 @@ export type GfxEvent =
   | { type: 'symbol'; symbol: string }   // draw with it; '' for dots again
   | TextEvent
   | SoundEvent;
+
+/** ДУГА. Angles are in degrees, anticlockwise on the screen from the direction of growing x. */
+export interface ArcEvent {
+  type: 'arc';
+  x: number; y: number;
+  rx: number; ry: number;
+  from: number; to: number;
+}
 
 /** ТКС. Colours are palette indices, or null for no colour. */
 export interface TextEvent {

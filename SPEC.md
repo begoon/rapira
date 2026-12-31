@@ -329,10 +329,18 @@ Graphics (emit events to host `GraphicsSink` — see *Graphics architecture* bel
 | `ТЧК(Кх, Ку)`                 | draw point                    |
 | `ЛИН(Кх1, Ку1, Кх2, Ку2)`     | draw line                     |
 | `ПРЯМ(Кх1, Ку1, Кх2, Ку2)`    | draw rectangle (stroke)       |
+| `ДУГА(Кх, Ку, Rх, Rу, НАЧ, КОН)` | draw an arc of an ellipse, see below |
 | `ОБЛ(Кх, Ку)`                 | flood-fill area from point    |
 | `СИМРИС(Л)`                   | draw points, lines and rectangles with a symbol, see below |
 | `ТКС(Хн, Ун, Хс, Ус, Хг, Уг, Хв, Ув, Рх, Ру, Цс, Цф, Т)` | draw text, see below |
 | `ОЧИСТИТЬ()`                  | clear surface (our addition)  |
+
+**Arcs — `ДУГА`** (programmer's manual, §5.9.3.3; not in the 1985 description). Draws part of the ellipse with centre `(Кх, Ку)` and radii `Rх`, `Rу`, anticlockwise from angle `НАЧ` to `КОН` in degrees, which may be fractional. 0° is towards larger X and 90° is up on the screen, whichever way Y points. If `КОН` is behind `НАЧ`, the arc goes on past 360°: `270, 90` is the right half. A difference of 360 or more is the whole ellipse. On an ellipse the angle is the one before stretching, so 45° is not on its diagonal.
+
+```rapira
+ДУГА(128, 128, 50, 50, 0, 360);    (* окружность *)
+ДУГА(128, 128, 30, 30, 200, 340);  (* улыбка *)
+```
 
 **Text on a drawing — `ТКС`**. Works as in the programmer's manual (§5.9.3.3). A symbol is a matrix 6 dots wide and 8 high. Dot *i* of row *j*, counting columns from the left and rows from the bottom, in symbol number *N* is at
 
@@ -350,7 +358,7 @@ and is drawn as a rectangle `Рх` by `Ру` pixels: in colour `Цс` if it belo
 ТКС(20, 80,  12, 0,  2, 0,  0, -2,  2, 2,  15, 4, "Привет!");
 ```
 
-**Drawing with a symbol — `СИМРИС`**. On the Agat this worked in the modes where the screen is made of symbols, such as ГЦС with 32 × 32 of them. We have a single mode, so after `СИМРИС("*")` the commands `ТЧК`, `ЛИН`, `ПРЯМ` and the turtle fill the 8 × 8 pixel cells they pass through with that symbol. Coordinates are still in pixels, and a cell holds one symbol, the last one. `СИМРИС("")` goes back to dots (our addition).
+**Drawing with a symbol — `СИМРИС`**. On the Agat this worked in the modes where the screen is made of symbols, such as ГЦС with 32 × 32 of them. We have a single mode, so after `СИМРИС("*")` the commands `ТЧК`, `ЛИН`, `ДУГА`, `ПРЯМ` and the turtle fill the 8 × 8 pixel cells they pass through with that symbol. Coordinates are still in pixels, and a cell holds one symbol, the last one. `СИМРИС("")` goes back to dots (our addition).
 
 ## Чертёжник — turtle extension (this implementation)
 

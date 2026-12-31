@@ -18,6 +18,11 @@ function intArg(v: RValue, name: string, i: number): number {
   throw new RuntimeError(msg.argumentNotNumber(name, i + 1, v));
 }
 
+/** An angle in degrees, which may be fractional. */
+function angleArg(v: RValue, name: string, i: number): number {
+  return v.kind === 'real' ? v.value : intArg(v, name, i);
+}
+
 function defineProc(env: Env, name: string, arity: number, fn: (args: RValue[]) => void): void {
   env.declare(name, {
     kind: 'native',
@@ -47,6 +52,18 @@ export function registerGraphics(env: Env, sink: GraphicsSink): void {
       type: 'rect',
       x1: intArg(x1!, 'ПРЯМ', 0), y1: intArg(y1!, 'ПРЯМ', 1),
       x2: intArg(x2!, 'ПРЯМ', 2), y2: intArg(y2!, 'ПРЯМ', 3),
+    });
+  });
+
+  // ДУГА(Х, У, Rх, Rу, НАЧ, КОН) — programmer's manual, §5.9.3.3
+  defineProc(env, 'ДУГА', 6, ([x, y, rx, ry, from, to]) => {
+    const radii = [intArg(rx!, 'ДУГА', 2), intArg(ry!, 'ДУГА', 3)] as const;
+    for (const r of radii) if (r < 0) throw new RuntimeError(msg.negativeRadius(r));
+    sink.emit({
+      type: 'arc',
+      x: intArg(x!, 'ДУГА', 0), y: intArg(y!, 'ДУГА', 1),
+      rx: radii[0], ry: radii[1],
+      from: angleArg(from!, 'ДУГА', 4), to: angleArg(to!, 'ДУГА', 5),
     });
   });
 
