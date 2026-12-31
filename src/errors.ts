@@ -15,7 +15,7 @@ export class RapiraError extends Error {
   }
 }
 
-class SourceError extends RapiraError {
+export class SourceError extends RapiraError {
   /** `incomplete`: the source ended too early, so more input could still fix it (REPL). */
   constructor(text: Message, pos: Pos, public readonly incomplete = false) {
     super(text, pos);

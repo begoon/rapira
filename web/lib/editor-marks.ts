@@ -1,4 +1,4 @@
-/** Marks in the editor: warnings, and the place of the latest error or the line a program is paused at. */
+/** Marks in the editor: warnings, and the places of errors or the line a program is paused at. */
 
 import { StateEffect, StateField, type EditorState, type Extension, type Text } from '@codemirror/state';
 import { Decoration, EditorView, type DecorationSet } from '@codemirror/view';
@@ -19,15 +19,17 @@ export function errorRange(doc: Text, place: { line: number; col: number }): { f
   return { from: last.index, to: last.index + String.fromCodePoint(last[0].codePointAt(0)!).length };
 }
 
-const setMark = StateEffect.define<{ error: ErrorPlace } | { pausedLine: number } | null>();
+const setMark = StateEffect.define<{ errors: ErrorPlace[] } | { pausedLine: number } | null>();
 
-function decorateError(state: EditorState, place: ErrorPlace): DecorationSet {
-  const range = errorRange(state.doc, place);
-  if (!range) return Decoration.none;
-  return Decoration.set([
-    Decoration.line({ class: 'cm-error-line' }).range(state.doc.lineAt(range.from).from),
-    Decoration.mark({ class: 'cm-error-mark', attributes: { title: place.message } }).range(range.from, range.to),
-  ]);
+function decorateErrors(state: EditorState, places: ErrorPlace[]): DecorationSet {
+  return Decoration.set(places.flatMap((place) => {
+    const range = errorRange(state.doc, place);
+    if (!range) return [];
+    return [
+      Decoration.line({ class: 'cm-error-line' }).range(state.doc.lineAt(range.from).from),
+      Decoration.mark({ class: 'cm-error-mark', attributes: { title: place.message } }).range(range.from, range.to),
+    ];
+  }), true);
 }
 
 function decoratePause(state: EditorState, line: number): DecorationSet {
@@ -43,7 +45,7 @@ const marks = StateField.define<DecorationSet>({
       if (!effect.is(setMark)) continue;
       const mark = effect.value;
       next = !mark ? Decoration.none
-        : 'error' in mark ? decorateError(tr.state, mark.error)
+        : 'errors' in mark ? decorateErrors(tr.state, mark.errors)
         : decoratePause(tr.state, mark.pausedLine);
     }
     return next;
@@ -80,8 +82,8 @@ export function clearMark(view: EditorView): void {
   view.dispatch({ effects: setMark.of(null) });
 }
 
-export function markError(view: EditorView, error: ErrorPlace): void {
-  view.dispatch({ effects: setMark.of({ error }) });
+export function markErrors(view: EditorView, errors: ErrorPlace[]): void {
+  view.dispatch({ effects: setMark.of({ errors }) });
 }
 
 /** Mark the line about to be executed, and bring it into view. */

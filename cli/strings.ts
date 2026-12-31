@@ -15,6 +15,7 @@ const ru = {
   inRoutine: (calls: string) => ` в ${calls}`,
   moreCalls: (n: number) => `ещё ${n}`,
   globalName: '(общее)',
+  moreErrors: (n: number) => `и ещё ошибок: ${n}`,
   notStopped: 'программа не остановилась вовремя, данные открытых файлов могли не сохраниться',
 };
 
@@ -27,6 +28,7 @@ const en: typeof ru = {
   inRoutine: (calls) => ` in ${calls}`,
   moreCalls: (n) => `${n} more`,
   globalName: '(global)',
+  moreErrors: (n) => `and ${n} more error${n === 1 ? '' : 's'}`,
   notStopped: "the program didn't stop in time, data in its open files may not have been saved",
 };
 

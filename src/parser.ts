@@ -1,5 +1,5 @@
-import type { Token, TokenKind } from './lexer.ts';
-import { ParseError, type Pos } from './errors.ts';
+import { lex, type Token, type TokenKind } from './lexer.ts';
+import { ParseError, type LexError, type SourceError } from './errors.ts';
 import { msg, same, wanted, type Message } from './messages.ts';
 import type {
   Expr, Stmt, Program, LValue, Param, ProcDef, FuncDef,
@@ -7,9 +7,27 @@ import type {
 } from './ast.ts';
 import { UNSUPPORTED, normalize } from './keywords.ts';
 
+/** Throws the first error. */
 export function parse(tokens: Token[]): Program {
-  return new Parser(tokens).parseProgram();
+  const parser = new Parser(tokens);
+  const program = parser.parseProgram();
+  if (parser.errors.length > 0) throw parser.errors[0];
+  return program;
 }
+
+/** Every syntax error in the program, in order. With any, `program` must not be run. */
+export function parseSource(src: string, firstLine = 1): { program: Program; errors: SourceError[] } {
+  const { tokens, errors } = lex(src, firstLine);
+  const parser = new Parser(tokens, errors);
+  const program = parser.parseProgram();
+  return { program, errors: [...errors, ...parser.errors].sort((a, b) => a.pos!.offset - b.pos!.offset) };
+}
+
+/** Words that begin a statement and are unlikely to be anything else at the start of a line. */
+const STATEMENT_WORDS: ReadonlySet<TokenKind> = new Set<TokenKind>([
+  'PROC', 'FUNC', 'IF', 'CASE', 'WHILE', 'REPEAT', 'FOR', 'OUT', 'QUESTION', 'IN',
+  'CONTROL', 'STOP', 'EXIT', 'OPEN', 'CLOSE', 'POSITION', 'ERASE',
+]);
 
 /** Regex matching identifier-shaped text (letter then letters/digits/underscore). */
 const IDENT_RE = /^[A-Za-z\p{Script=Cyrillic}][A-Za-z\p{Script=Cyrillic}0-9_]*$/u;
@@ -43,7 +61,83 @@ class Parser {
    *  membership binary operator inside that single expression. */
   private noOfBinop = false;
 
-  constructor(private readonly tokens: Token[]) {}
+  readonly errors: ParseError[] = [];
+
+  /** What ends each statement list now being parsed, outermost first. */
+  private readonly openLists: TokenKind[][] = [];
+
+  constructor(private readonly tokens: Token[], private readonly lexErrors: LexError[] = []) {}
+
+  // ---- error recovery ----
+  //
+  // After an error the parser goes on, to find the others. A made-up error is
+  // worse than a missed one, so blocks keep their structure whatever happens in
+  // their headings, and an error that may follow from an earlier one is dropped.
+
+  private report(error: ParseError): void {
+    const { offset, line } = error.pos!;
+    if (this.errors.some((e) => e.pos!.offset === offset)) return;
+    if (this.lexErrors.length > 0) { // a token is missing nearby
+      const before = this.tokens[this.i - 1]?.pos.line;
+      if (this.at('EOF') || this.lexErrors.some(({ pos }) => pos!.line === line || pos!.line === before)) return;
+    }
+    this.errors.push(error);
+  }
+
+  /** Report what `parseInner` throws and skip the rest of the statement. */
+  private guarded<T>(fallback: T, parseInner: () => T, until?: TokenKind): T {
+    const first = this.i;
+    try {
+      return parseInner();
+    } catch (e) {
+      if (!(e instanceof ParseError)) throw e;
+      this.report(e);
+      if (this.i === first && !this.at('SEMI', 'EOF') && !this.atCloser()) this.i++;
+      while (!this.atStatementBoundary(until)) this.i++;
+      return fallback;
+    }
+  }
+
+  private atStatementBoundary(until?: TokenKind): boolean {
+    const t = this.peek();
+    if (t.kind === 'SEMI' || t.kind === 'EOF' || t.kind === until || this.atCloser()) return true;
+    return this.startsLine() && STATEMENT_WORDS.has(t.kind);
+  }
+
+  private startsLine(): boolean {
+    return this.i === 0 || this.tokens[this.i - 1]!.pos.line < this.peek().pos.line;
+  }
+
+  /** A word that ends a block or a branch, and is not used as a name here. */
+  private atCloser(): boolean {
+    if (!this.at('ALL', 'KNC', 'ELSE', 'RES', 'BANG')) return false;
+    const next = this.peek(this.at('EOF') ? 0 : 1).kind;
+    if (this.at('RES')) return next === 'COLON';
+    return !['ASSIGN', 'LPAREN', 'LBRACK', 'DOT'].includes(next);
+  }
+
+  /** The heading of a block, up to and including the `end` that opens its body. */
+  private heading<T>(fallback: T, end: TokenKind, what: Message, parseInner: () => T): T {
+    const errorsBefore = this.errors.length;
+    const result = this.guarded(fallback, parseInner, end);
+    if (this.match(end)) return result;
+    if (this.errors.length > errorsBefore) return result; // reported already
+    this.report(expected(what, this.peek()));
+    // Go past what is in the way; if there is no `end` at all, the body starts here.
+    const here = this.i;
+    const sameLine = end === 'SEMI'; // a later `;` belongs to some statement
+    while (!this.atStatementBoundary(end) && !(sameLine && this.startsLine())) this.i++;
+    if (!this.match(end) && !sameLine) this.i = here;
+    return result;
+  }
+
+  /** The word that ends a block. A missing one is reported and taken as given. */
+  private closing(kind: TokenKind, what: Message): boolean {
+    if (this.match(kind)) return true;
+    // An unclosed text or comment may have swallowed it.
+    if (this.lexErrors.length === 0) this.report(expected(what, this.peek()));
+    return false;
+  }
 
   /** Parse inside an unambiguous bracket pair, where the enclosing tuple's `>`
    *  and the enclosing ВЫБОР's `ИЗ` cannot occur, so both are operators again. */
@@ -98,15 +192,7 @@ class Parser {
   // ---- program ----
 
   parseProgram(): Program {
-    this.skipSemis();
-    const body: Stmt[] = [];
-    while (!this.at('EOF')) {
-      body.push(this.parseStatement());
-      // Per Appendix 2 §3: statements are separated by ';'.
-      // Trailing ';' before EOF is allowed.
-      this.skipSemis();
-    }
-    return { body };
+    return { body: this.parseStmtList() };
   }
 
   // ---- statements ----
@@ -149,47 +235,52 @@ class Parser {
 
   private parseProcDef(): ProcDef {
     const start = this.eat('PROC').pos;
-    const name = this.expectIdent(wanted.procedureName);
-    let params: Param[] = [];
-    if (this.match('LPAREN')) {
-      params = this.parseParamList(/*allowOutAndInOut=*/true);
-      this.eat('RPAREN');
-    }
-    this.eat('SEMI', wanted.semicolonAfterProcedureHeading);
+    const { name, params } = this.parseRoutineHeading(wanted.procedureName, wanted.semicolonAfterProcedureHeading, true);
     const locals = this.parseNamesDecl();
     const body = this.parseStmtList('KNC');
-    this.eat('KNC', wanted.closing('КНЦ', `ПРОЦ ${name}`, start.line));
+    this.closing('KNC', wanted.closing('КНЦ', `ПРОЦ ${name}`, start.line));
     return { kind: 'ProcDef', name, params, locals, body, pos: start };
   }
 
   private parseFuncDef(): FuncDef {
     const start = this.eat('FUNC').pos;
-    const name = this.expectIdent(wanted.functionName);
-    let params: Param[] = [];
-    if (this.match('LPAREN')) {
-      params = this.parseParamList(/*allowOutAndInOut=*/false);
-      this.eat('RPAREN');
-    }
-    this.eat('SEMI', wanted.semicolonAfterFunctionHeading);
+    const { name, params } = this.parseRoutineHeading(wanted.functionName, wanted.semicolonAfterFunctionHeading, false);
     const locals = this.parseNamesDecl();
-    const body = this.parseStmtList('RES');
-    this.eat('RES', wanted.closing('РЕЗ', `ФУНК ${name}`, start.line));
-    this.eat('COLON', wanted.colonAfterResult);
-    const result = this.parseExpression();
+    const body = this.parseStmtList('RES', 'KNC');
+    let result: Expr = { kind: 'EmptyLit', pos: start };
+    if (this.closing('RES', wanted.closing('РЕЗ', `ФУНК ${name}`, start.line))) {
+      result = this.guarded(result, () => {
+        this.eat('COLON', wanted.colonAfterResult);
+        return this.parseExpression();
+      });
+    }
     this.match('SEMI');
-    this.eat('KNC', wanted.closing('КНЦ', `ФУНК ${name}`, start.line));
+    this.closing('KNC', wanted.closing('КНЦ', `ФУНК ${name}`, start.line));
     return { kind: 'FuncDef', name, params, locals, body, result, pos: start };
+  }
+
+  private parseRoutineHeading(nameWanted: Message, end: Message, allowOutAndInOut: boolean): { name: string; params: Param[] } {
+    const heading = { name: '', params: [] as Param[] };
+    return this.heading(heading, 'SEMI', end, () => {
+      heading.name = this.expectIdent(nameWanted);
+      if (this.match('LPAREN')) {
+        heading.params = this.parseParamList(allowOutAndInOut);
+        this.eat('RPAREN');
+      }
+      return heading;
+    });
   }
 
   /** Parse `ИМЕНА: имя1, имя2, ... ;` declaration if present. */
   private parseNamesDecl(): string[] {
     if (!this.at('NAMES')) return [];
     this.advance();
-    this.eat('COLON');
-    const names: string[] = [this.expectIdent(wanted.localName)];
-    while (this.match('COMMA')) names.push(this.expectIdent(wanted.localName));
-    this.eat('SEMI', wanted.semicolonAfterNames);
-    return names;
+    return this.heading<string[]>([], 'SEMI', wanted.semicolonAfterNames, () => {
+      this.eat('COLON');
+      const names: string[] = [this.expectIdent(wanted.localName)];
+      while (this.match('COMMA')) names.push(this.expectIdent(wanted.localName));
+      return names;
+    });
   }
 
   private parseParamList(allowOutAndInOut: boolean): Param[] {
@@ -218,21 +309,35 @@ class Parser {
     return { mode: 'in', name, pos: t.pos };
   }
 
-  /** Read statements until any of the given terminator tokens (or EOF). */
+  /** Read statements until any of the given terminator tokens (or EOF); without
+   *  terminators, the whole program, where `;` between statements is optional. */
   private parseStmtList(...terms: TokenKind[]): Stmt[] {
     const out: Stmt[] = [];
-    this.skipSemis();
-    while (!this.at(...terms, 'EOF')) {
-      out.push(this.parseStatement());
-      if (this.at(...terms, 'EOF')) break;
-      // After a statement we expect ';' (or one of the block-end keywords).
-      if (!this.match('SEMI')) {
-        if (this.at(...terms, 'EOF')) break;
-        const t = this.peek();
-        throw expected(wanted.semicolonBetweenStatements, t);
-      }
+    this.openLists.push(terms);
+    for (;;) {
       this.skipSemis();
+      if (this.at(...terms, 'EOF')) break;
+      if (this.atCloser()) {
+        const t = this.peek();
+        if (this.openLists.some((list) => list.includes(t.kind))) break; // our own end is missing
+        // Often the end of a block whose beginning had an error.
+        if (this.errors.length + this.lexErrors.length === 0) this.report(new ParseError(msg.nothingToClose(t.text), t.pos));
+        if (this.advance().kind === 'RES') while (!this.atStatementBoundary()) this.i++; // its expression
+        continue;
+      }
+      if (this.errors.length > 0 && this.at('NAMES') && this.peek(1).kind === 'COLON') {
+        this.parseNamesDecl(); // cut off from its heading by an error there
+        continue;
+      }
+      const errorsBefore = this.errors.length;
+      const statement = this.guarded(null, () => this.parseStatement());
+      if (statement) out.push(statement);
+      if (terms.length === 0 || this.at(...terms, 'SEMI', 'EOF') || this.atCloser()) continue;
+      if (this.errors.length > errorsBefore) continue; // has just recovered
+      this.report(expected(wanted.semicolonBetweenStatements, this.peek()));
+      if (!this.startsLine()) while (!this.atStatementBoundary() && !STATEMENT_WORDS.has(this.peek().kind)) this.i++;
     }
+    this.openLists.pop();
     return out;
   }
 
@@ -240,14 +345,13 @@ class Parser {
 
   private parseIf(): Stmt {
     const start = this.eat('IF').pos;
-    const cond = this.parseExpression();
-    this.eat('THEN', same('ТО'));
+    const cond = this.heading<Expr>({ kind: 'EmptyLit', pos: start }, 'THEN', same('ТО'), () => this.parseExpression());
     const thenBody = this.parseStmtList('ELSE', 'ALL');
     let elseBody: Stmt[] | null = null;
     if (this.match('ELSE')) {
       elseBody = this.parseStmtList('ALL');
     }
-    this.eat('ALL', wanted.closing('ВСЕ', 'ЕСЛИ', start.line));
+    this.closing('ALL', wanted.closing('ВСЕ', 'ЕСЛИ', start.line));
     return { kind: 'If', cond, then: thenBody, else: elseBody, pos: start };
   }
 
@@ -258,14 +362,15 @@ class Parser {
     let discriminant: Expr | null = null;
     // `ВЫБОР ИЗ` (conditionless) vs. `ВЫБОР expr ИЗ` (with discriminant)
     if (!this.match('OF')) {
-      const prev = this.noOfBinop;
-      this.noOfBinop = true;
-      try {
-        discriminant = this.parseExpression();
-      } finally {
-        this.noOfBinop = prev;
-      }
-      this.eat('OF', same('ИЗ'));
+      discriminant = this.heading<Expr>({ kind: 'EmptyLit', pos: start }, 'OF', same('ИЗ'), () => {
+        const prev = this.noOfBinop;
+        this.noOfBinop = true;
+        try {
+          return this.parseExpression();
+        } finally {
+          this.noOfBinop = prev;
+        }
+      });
     }
     const whens: CaseWhen[] = [];
     // First branch has no leading '!'; subsequent ones do.
@@ -279,17 +384,14 @@ class Parser {
     if (this.match('ELSE')) {
       elseBody = this.parseStmtList('ALL');
     }
-    this.eat('ALL', wanted.closing('ВСЕ', 'ВЫБОР', start.line));
+    this.closing('ALL', wanted.closing('ВСЕ', 'ВЫБОР', start.line));
     return { kind: 'Case', discriminant, whens, else: elseBody, pos: start };
   }
 
   private parseCaseBranch(multiValue: boolean): CaseWhen {
     const startPos = this.peek().pos;
-    const values: Expr[] = [this.parseExpression()];
-    if (multiValue) {
-      while (this.match('COMMA')) values.push(this.parseExpression());
-    }
-    this.eat('COLON', wanted.colonAfterBranch);
+    const values = this.heading<Expr[]>([], 'COLON', wanted.colonAfterBranch, () =>
+      multiValue ? this.parseExpressionList() : [this.parseExpression()]);
     const body = this.parseStmtList('BANG', 'ELSE', 'ALL');
     return { values, body, pos: startPos };
   }
@@ -298,10 +400,10 @@ class Parser {
 
   private parseLoop(): Stmt {
     const start = this.peek().pos;
-    const header = this.parseLoopHeader();
-    this.eat('DCOLON', wanted.loopBody);
+    const nothing: LoopHeader = { kind: 'Repeat', count: { kind: 'EmptyLit', pos: start }, pos: start };
+    const header = this.heading(nothing, 'DCOLON', wanted.loopBody, () => this.parseLoopHeader());
     const body = this.parseStmtList('ALL');
-    this.eat('ALL', wanted.loopEnd(start.line));
+    this.closing('ALL', wanted.loopEnd(start.line));
     return { kind: 'Loop', header, body, pos: start };
   }
 

@@ -2,12 +2,12 @@
  * Web Worker: runs the Rapira interpreter off the UI thread.
  *
  * Protocol — the page sends one `run`; the worker answers `start`, `warnings`
- * once the program is parsed, any number of `progress` messages, then `done`, `error` or `paused`. To cancel, the page
+ * once the program is parsed, any number of `progress` messages, then `done`, `error` or `paused`;
+ * or just `syntax` if the program can't be parsed. To cancel, the page
  * terminates this worker and spawns a fresh one.
  */
 
-import { tokenize } from '../src/lexer.ts';
-import { parse } from '../src/parser.ts';
+import { parseSource } from '../src/parser.ts';
 import { unsetNames } from '../src/check.ts';
 import { Interpreter } from '../src/interpreter.ts';
 import { RapiraError, errorText } from '../src/errors.ts';
@@ -21,7 +21,8 @@ export type WorkerOut =
   | ({ kind: 'progress' } & Progress)
   | ({ kind: 'paused' } & PausedState)
   | { kind: 'done';  durationMs: number; inputExhausted: boolean; soundSkipped: boolean }
-  | { kind: 'error'; message: string; line?: number; col?: number; inputExhausted: boolean };
+  | { kind: 'error'; message: string; line?: number; col?: number; inputExhausted: boolean }
+  | { kind: 'syntax'; errors: { line: number; col: number; message: string }[] };
 
 const post = (msg: WorkerOut): void => (self as unknown as Worker).postMessage(msg);
 
@@ -33,7 +34,14 @@ self.onmessage = (e: MessageEvent<WorkerIn>): void => {
   try {
     const interp = new Interpreter(host);
     if (e.data.debug.pauseAtStart) interp.pauseAtStart();
-    const program = parse(tokenize(e.data.source));
+    const { program, errors } = parseSource(e.data.source);
+    if (errors.length > 0) {
+      post({
+        kind: 'syntax',
+        errors: errors.map(({ text, pos }) => ({ line: pos!.line, col: pos!.col, message: text[e.data.lang] })),
+      });
+      return;
+    }
     post({
       kind: 'warnings',
       warnings: unsetNames(program, (name) => interp.isBuiltIn(name))

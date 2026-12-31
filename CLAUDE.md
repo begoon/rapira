@@ -123,6 +123,10 @@ The program runs in a worker thread, under Bun too: Node needs it for a bigger s
 
 An assignment to `Т[И]` or `Т + <…> -> Т` changes the tuple in place when only that variable refers to it (`owned`, see `src/environment.ts`). `Env.get` gives up ownership; `Env.peek` doesn't, so use `peek` only when the value is let go before any other Rapira code runs. `tests/tuples.test.ts` has the aliasing cases.
 
+### Syntax error recovery
+
+`parseSource` returns every syntax error; `parse` throws the first. After an error `Parser.guarded` skips to the next statement, `heading` keeps a block's structure when its first line is wrong, and `report` drops errors that may follow from an earlier one. A made-up error is worse than a missed one: new syntax that opens a block should use `heading` and `closing`, not `eat`, and get a "one mistake, one error" case in `tests/errors.test.ts`.
+
 ### Tests and host hooks
 
 - `BufferedHost.out` collects all writes.

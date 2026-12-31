@@ -114,6 +114,10 @@ export const msg = {
     `Ожидалось ${what.ru}, получено ${found === null ? 'конец программы' : `«${found}»`}`,
     `Expected ${what.en}, got ${found === null ? 'the end of the program' : `“${found}”`}`,
   ),
+  nothingToClose: (word: string) => say(
+    `«${word}» здесь лишнее: закрывать нечего`,
+    `“${word}” has nothing to close here`,
+  ),
   functionInOut: say('У функции не может быть возвратных параметров (<=>)', "A function can't have in-out parameters (<=>)"),
   functionOut: say('У функции не может быть выходных параметров (имя =>)', "A function can't have output parameters (name =>)"),
   callNeedsBrackets: (name: string) => say(

@@ -25,7 +25,8 @@ import { BufferingSink, type GraphicsSink } from "../src/graphics.ts";
 import { Interpreter, type Host } from "../src/interpreter.ts";
 import { msg, type Lang } from "../src/messages.ts";
 import { tokenize } from "../src/lexer.ts";
-import { parse } from "../src/parser.ts";
+import type { Program } from "../src/ast.ts";
+import { parse, parseSource } from "../src/parser.ts";
 import { version } from "../package.json";
 import { NodeFileSystem } from "./fs.ts";
 import { STRINGS } from "./strings.ts";
@@ -309,6 +310,18 @@ function reportError(e: unknown, source: string, sourceName: string): void {
     }
 }
 
+const MAX_SYNTAX_ERRORS = 20;
+
+/** Parse a program, or report everything wrong with it and return null. `source` is what
+ *  positions refer to, when it has more before the program than the program's own lines. */
+function parseOrReport(program: string, firstLine: number, source: string, sourceName: string): Program | null {
+    const { program: parsed, errors } = parseSource(program, firstLine);
+    if (errors.length === 0) return parsed;
+    for (const e of errors.slice(0, MAX_SYNTAX_ERRORS)) reportError(e, source, sourceName);
+    if (errors.length > MAX_SYNTAX_ERRORS) writeErr(`${t.moreErrors(errors.length - MAX_SYNTAX_ERRORS)}\n`);
+    return null;
+}
+
 /** Save files the program left open. Returns false (after reporting) on failure. */
 function flushFiles(host: ConsoleHost, source: string, sourceName: string): boolean {
     try {
@@ -347,7 +360,8 @@ function runFile(file: string, args: Args): void {
     let ok = true;
     let stopped: Stopped | undefined;
     try {
-        const program = parse(tokenize(source));
+        const program = parseOrReport(source, 1, source, path);
+        if (!program) process.exit(1);
         for (const { text, pos } of unsetNames(program, (name) => interp.isBuiltIn(name))) {
             writeErr(`${path}:${pos.line}:${pos.col}: ${msg.warning[lang]}: ${text[lang]}\n`);
         }
@@ -400,7 +414,8 @@ function runRepl(args: Args): void {
         session += src;
         host.source = session;
         try {
-            interp.run(parse(tokenize("\n".repeat(linesBefore) + src)));
+            const program = parseOrReport(src, linesBefore + 1, session, "<repl>");
+            if (program) interp.run(program);
         } catch (e) {
             if (e instanceof Stopped) {
                 flushFiles(host, session, "<repl>");

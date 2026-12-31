@@ -49,9 +49,17 @@ const RE_IDENT_REST = /[A-Za-z\p{Script=Cyrillic}0-9_]/u;
 const isDigit = (c: string) => c >= '0' && c <= '9';
 const isExpLetter = (c: string) => c === 'E' || c === 'e' || c === 'Е' || c === 'е';
 
-/** `firstLine` is the line number given to the start of `src`. */
+/** `firstLine` is the line number given to the start of `src`. Throws the first error. */
 export function tokenize(src: string, firstLine = 1): Token[] {
+  const { tokens, errors } = lex(src, firstLine);
+  if (errors.length > 0) throw errors[0];
+  return tokens;
+}
+
+/** Like `tokenize`, but passes over what it can't read and returns every error. */
+export function lex(src: string, firstLine = 1): { tokens: Token[]; errors: LexError[] } {
   const out: Token[] = [];
+  const errors: LexError[] = [];
   let i = 0;
   let line = firstLine;
   let col = 1;
@@ -83,7 +91,7 @@ export function tokenize(src: string, firstLine = 1): Token[] {
         if (peek() === '*' && peek(1) === ')') { depth--; advance(2); continue; }
         advance();
       }
-      if (depth !== 0) throw new LexError(msg.commentNotClosed, start, true);
+      if (depth !== 0) errors.push(new LexError(msg.commentNotClosed, start, true));
       continue;
     }
 
@@ -138,7 +146,10 @@ export function tokenize(src: string, firstLine = 1): Token[] {
         j++;
         if (src[j] === '+' || src[j] === '-') j++;
         if (!isDigit(src[j] ?? '')) {
-          throw new LexError(msg.badExponent, start);
+          errors.push(new LexError(msg.badExponent, start));
+          out.push({ kind: 'REAL', text: src.slice(i, j), pos: start, value: 0 });
+          advance(j - i);
+          continue;
         }
         while (j < src.length && isDigit(src[j]!)) j++;
       }
@@ -169,7 +180,12 @@ export function tokenize(src: string, firstLine = 1): Token[] {
         buf += ch;
         advance();
       }
-      if (!closed) throw new LexError(msg.textNotClosed, start);
+      if (!closed) {
+        errors.push(new LexError(msg.textNotClosed, start));
+        // Stand-ins for the parser, which goes on to look for other errors.
+        out.push({ kind: 'TEXT', text: `"${buf}`, pos: start, value: buf });
+        if (buf.trimEnd().endsWith(';')) out.push({ kind: 'SEMI', text: ';', pos: start });
+      }
       continue;
     }
 
@@ -192,9 +208,11 @@ export function tokenize(src: string, firstLine = 1): Token[] {
       continue;
     }
 
-    throw new LexError(msg.badCharacter(String.fromCodePoint(src.codePointAt(i)!)), start);
+    const character = String.fromCodePoint(src.codePointAt(i)!);
+    errors.push(new LexError(msg.badCharacter(character), start));
+    advance(character.length);
   }
 
   out.push({ kind: 'EOF', text: '', pos: here() });
-  return out;
+  return { tokens: out, errors };
 }

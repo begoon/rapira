@@ -13,7 +13,7 @@ import { bracketMatching, foldGutter } from '@codemirror/language';
 
 import { rapira, type RapiraTheme } from './lib/rapira-mode.ts';
 import { describeCalls } from '../src/debug.ts';
-import { clearMark, editorMarks, markError, markPausedLine, markWarnings } from './lib/editor-marks.ts';
+import { clearMark, editorMarks, markErrors, markPausedLine, markWarnings } from './lib/editor-marks.ts';
 import { decodeShare, encodeShare } from './lib/share.ts';
 import { inputLines, type PausedState } from './lib/playground-host.ts';
 import { startRendering } from './lib/renderer.ts';
@@ -233,10 +233,20 @@ function start(run: Run): void {
       case 'done':
         finish(t.done(r.durationMs) + inputNote(r.inputExhausted) + (r.soundSkipped ? t.soundSkipped : '') + warning);
         break;
+      case 'syntax': {
+        if (editor.state.doc.eq(doc)) markErrors(editor, r.errors);
+        const first = r.errors[0]!;
+        const more = r.errors.length - 1;
+        if (more > 0) { // the status line has room for one
+          textOutElement.append(r.errors.map((x) => `${x.line}:${x.col}  ${x.message}\n`).join(''));
+        }
+        finish(t.failed(first.message) + t.place(first.line, first.col) + (more > 0 ? t.moreErrors(more) : ''), true);
+        break;
+      }
       case 'error': {
         // While typing, a run can fail on text that has since changed.
         if (r.line && r.col && editor.state.doc.eq(doc)) {
-          markError(editor, { line: r.line, col: r.col, message: r.message });
+          markErrors(editor, [{ line: r.line, col: r.col, message: r.message }]);
         }
         const where = r.line && r.col ? t.place(r.line, r.col) : '';
         finish(t.failed(r.message) + where + inputNote(r.inputExhausted), true);

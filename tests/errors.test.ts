@@ -5,6 +5,7 @@ import { run, runWith } from '../src/interpreter.ts';
 import { readFileSync } from 'node:fs';
 import { RapiraError, isStackOverflow } from '../src/errors.ts';
 import { PlaygroundHost } from '../web/lib/playground-host.ts';
+import { parseSource } from '../src/parser.ts';
 
 function errorOf(src: string): RapiraError {
   try {
@@ -136,3 +137,40 @@ test('stack overflow is recognised in every engine', () => {
   expect(isStackOverflow(new Error('too much recursion'))).toBe(true);                    // Firefox
   expect(isStackOverflow(new RangeError('Invalid string length'))).toBe(false);
 });
+
+describe('every syntax error at once', () => {
+  const places = (src: string): string[] =>
+    parseSource(src).errors.map((e) => `${e.pos!.line}:${e.pos!.col}`);
+
+  test('separate mistakes are all reported, in order', () => {
+    expect(places('5 + -> А;\n? (1;\n? "конец;\nПРИВЕТ;\n? 1 +;')).toEqual(['1:5', '2:5', '3:3', '4:1', '5:6']);
+  });
+
+  test('mistakes inside a block do not break the block', () => {
+    expect(places('ПРОЦ А;\n  5 + -> Б;\n  ЕСЛИ 1 = 1 ТО ? 2 +; ВСЕ;\nКНЦ;\n? );')).toEqual(['2:7', '3:22', '5:3']);
+  });
+
+  // One mistake, one error: nothing that merely follows from it.
+  test.each([
+    ['ЕСЛИ 1 = 1\n  ? 1;\nИНАЧЕ\n  ? 2;\nВСЕ;', '2:3'],
+    ['ПРОЦ А(Б;\n  ИМЕНА: В;\n  ? 1;\nКНЦ;', '1:9'],
+    ['ФУНК А А(Б);\n  ИМЕНА: В;\n  РЕЗ: 1\nКНЦ;', '1:8'],
+    ['ПРОЦ А\n  ? 1;\nКНЦ;', '2:3'],
+    ['ДЛЯ И ОТ ДО 3 ::\n  ? И;\nВСЕ;', '1:13'],
+    ['ПОКА 1 = :: ? 1; ВСЕ;', '1:10'],
+    ['ВЫБОР 5 +  ИЗ\n  1: ? 1 !\n  2: ? 2\nВСЕ;', '2:3'],
+    ['ПРОЦ А;\n  ЕСЛИ 1 = 1 ТО\n    ? 1;\nКНЦ;\n? 2;', '4:1'],
+    ['ВСЕ;\n? 1;', '1:1'],
+    ['? "а;\n5 -> Б;', '1:3'],
+    ['ПРОЦ А;\n  ЕСЛИ 1 = 1 ТО ? "а; ВСЕ;\nКНЦ;\n? 2;', '2:19'],
+    ['? 1Е;\n? 2;', '1:3'],
+    ['5 @ -> А;\n? А;', '1:3'],
+  ])('%j has one', (src, place) => {
+    expect(places(src)).toEqual([place]);
+  });
+
+  test('parse still throws the first', () => {
+    expect(() => run('? 1 +;\n? );')).toThrow('Ожидалось выражение, получено «;»');
+  });
+});
+

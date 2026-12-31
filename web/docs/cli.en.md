@@ -126,6 +126,8 @@ bad.rap:2:5: Деление на 0
       ^
 ```
 
+If a program has several syntax errors, all of them are printed at once and the program doesn't start.
+
 On the command line these messages are in Russian unless you ask for English:
 
 ```sh

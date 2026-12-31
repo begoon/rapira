@@ -6,6 +6,7 @@ What changed for people who use Rapira, on the command line (`npx rapira`) and a
 
 ### Added
 
+- All syntax errors in a program are shown at once, on the command line and in the playground, instead of only the first.
 - `КФ(Ф)`, `ЧТФ(Ф, N)` and `ПОЗИЦИЯ_В(Ф)` take a file's name as it is, as in the 1985 description. The name as text still works.
 - `ПОЗИЦИЯ` takes any expression that gives the file's name.
 - The reference lists everything from the 1985 description that is not supported.
