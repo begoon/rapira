@@ -50,9 +50,10 @@ describe('tier 1 built-ins', () => {
 
   test('ПРИГЛ does not leak into ВВОД ИЗ ФАЙЛА', () => {
     const h = new BufferedHost();
-    h.fs.open('x.txt', 'Ф'); // create an empty handle
-    h.fs.writeText('Ф', '42\n');
-    h.fs.close('Ф');
+    const file = { name: 'Ф' };
+    h.fs.open('x.txt', file);
+    h.fs.writeText(file, '42\n');
+    h.fs.close(file);
     new Interpreter(h).run(parse(tokenize(`
       ПРИГЛ(">>> ");
       ОТКРЫТЬ "x.txt" КАК Ф;

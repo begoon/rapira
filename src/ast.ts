@@ -7,7 +7,8 @@ export type BinOp =
   | 'kind'       // ВИДА — structural type check
   | 'add' | 'sub' | 'mul' | 'div' | 'intdiv' | 'pow';
 
-export type UnOp = 'neg' | 'not' | 'len';
+export type UnOp = 'neg' | 'not' | 'len'
+  | 'at';        // @ — position in a file
 
 export type Expr =
   | { kind: 'IntLit';   value: bigint; pos: Pos }

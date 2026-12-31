@@ -38,6 +38,7 @@ src/                     interpreter core — pure, no I/O dependencies
   ast.ts                 AST node types
   interpreter.ts         tree-walker; defines Host interface, BufferedHost
   values.ts              RValue + deep equality + arithmetic dispatch + display
+  data.ts                reads the values typed for ВВОД ДАННЫХ
   environment.ts         scope chain
   errors.ts              Pos + RapiraError subclasses
   messages.ts            every interpreter message, in Russian and English
@@ -107,6 +108,8 @@ Records use the international currency sign `¤`. On Soviet КОИ-8 hardware th
 - `NodeFileSystem` (`cli/fs.ts`) — backs the CLI via `node:fs`.
 - `InMemoryFileSystem` (`src/fs.ts`) — backs `BufferedHost`, used by tests.
 - The web worker host has **no** `fs` — any file op throws `Файлы недоступны в этой среде исполнения`. The playground is sandboxed by absence, not by special-case code. Don't add `fs` to the worker.
+
+An open file is an `RValue` that holds a `FileHandle`, a new object for each opening. Programs also use a file by its name where the variable is out of sight or holds something else, so look handles up with `Interpreter.fileNamed` or `fileArg`, not in `Env`. `Env.get` marks a file as `copied`, and then reopening its name doesn't close it.
 
 ### ПАУЗА
 

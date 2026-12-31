@@ -14,6 +14,9 @@ import { EMPTY, type RValue } from './values.ts';
  * the binding refers to it, so an assignment may change it in place. `get` hands
  * out a second reference and ends that; `peek` doesn't, and its result must be
  * let go before any other code of the program runs.
+ *
+ * In the same way `get` marks a file as `copied`: something besides the variable
+ * may refer to it, so opening another file under that name must not close it.
  */
 export class Env {
   private bindings = new Map<string, RValue>();
@@ -62,5 +65,6 @@ export class Env {
 
 function shared(value: RValue): RValue {
   if (value.kind === 'tuple' && value.owned) value.owned = false;
+  if (value.kind === 'file') value.copied = true;
   return value;
 }

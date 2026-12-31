@@ -17,7 +17,7 @@ export type TokenKind =
   | 'PLUS' | 'MINUS' | 'STAR' | 'SLASH' | 'POWER' | 'INTDIV'
   // misc punctuation / Agat specials
   | 'LPAREN' | 'RPAREN' | 'LBRACK' | 'RBRACK'
-  | 'COMMA' | 'COLON' | 'SEMI' | 'HASH' | 'DOT'
+  | 'COMMA' | 'COLON' | 'SEMI' | 'HASH' | 'AT' | 'DOT'
   | 'BANG'           // !   case-branch separator
   | 'QUESTION'       // ?   output shortcut
   | 'DCOLON'         // ::  loop body opener
@@ -121,7 +121,7 @@ export function lex(src: string, firstLine = 1): { tokens: Token[]; errors: LexE
       '+': 'PLUS', '-': 'MINUS', '*': 'STAR', '/': 'SLASH',
       '<': 'LT',   '>': 'GT',    '=': 'EQ',
       '(': 'LPAREN', ')': 'RPAREN', '[': 'LBRACK', ']': 'RBRACK',
-      ',': 'COMMA', ':': 'COLON', ';': 'SEMI', '#': 'HASH', '.': 'DOT',
+      ',': 'COMMA', ':': 'COLON', ';': 'SEMI', '#': 'HASH', '@': 'AT', '.': 'DOT',
       '!': 'BANG', '?': 'QUESTION', "'": 'APOS',
     };
     if (single[c]) {

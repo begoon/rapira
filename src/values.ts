@@ -1,4 +1,5 @@
 import type { ProcDef, FuncDef } from './ast.ts';
+import type { FileHandle } from './fs.ts';
 import { RuntimeError, type Pos } from './errors.ts';
 import { KIND_NAMES, msg } from './messages.ts';
 
@@ -11,6 +12,7 @@ export type RValue =
   | { kind: 'set';     items: RValue[] }                  // canonical-form deduped
   | { kind: 'record';  fields: ReadonlyMap<string, RValue> }
   | { kind: 'empty' }
+  | { kind: 'file';    handle: FileHandle; copied?: boolean } // `copied`: see Env
   | { kind: 'proc';    def: ProcDef }
   | { kind: 'func';    def: FuncDef }
   | { kind: 'native';  name: string; arity: number | null; fn: NativeFn };
@@ -70,6 +72,7 @@ export function equals(a: RValue, b: RValue): boolean {
       return true;
     }
     case 'empty':   return true;
+    case 'file':    return a.handle === (b as typeof a).handle;
     case 'proc':    return a.def === (b as typeof a).def;
     case 'func':    return a.def === (b as typeof a).def;
     case 'native':  return a.fn  === (b as typeof a).fn;
@@ -130,6 +133,7 @@ export function display(v: RValue): string {
       return '<¤ ' + parts.join(', ') + ' ¤>';
     }
     case 'empty':   return '.пусто';
+    case 'file':    return `<файл ${v.handle.name}>`;
     case 'proc':    return `<процедура ${v.def.name}>`;
     case 'func':    return `<функция ${v.def.name}>`;
     case 'native':  return `<встр.функция ${v.name}>`;
@@ -139,18 +143,29 @@ export function display(v: RValue): string {
 function formatReal(n: number): string {
   if (Number.isNaN(n)) return 'NaN';
   if (!Number.isFinite(n)) return n > 0 ? '+∞' : '-∞';
-  if (Number.isInteger(n)) return n.toFixed(1); // distinguish from integer display
   // Use exponential form for very large / very small; otherwise fixed.
   const abs = Math.abs(n);
-  if (abs !== 0 && (abs < 1e-4 || abs >= 1e15)) return n.toExponential();
+  if (abs >= MAX_FIXED) return exponential(n);
+  if (Number.isInteger(n)) return n.toFixed(1); // distinguish from integer display
+  if (abs < 1e-4 || abs >= 1e15) return exponential(n);
   return String(n);
+}
+
+/** `toFixed` gives up on numbers from here on. */
+const MAX_FIXED = 1e21;
+
+/** As on the Agat: a mantissa from 0.1 to 1 and a Russian Е, `0.9227Е126`. */
+function exponential(n: number): string {
+  const [mantissa, exponent] = Math.abs(n).toExponential().split('e') as [string, string];
+  const e = Number(exponent) + 1;
+  return `${n < 0 ? '-' : ''}0.${mantissa.replace('.', '')}Е${e < 0 ? '-' : ''}${String(Math.abs(e)).padStart(2, '0')}`;
 }
 
 /** Apply :width:precision formatting (§28). Best-effort, matches Agat spirit. */
 export function displayFormatted(v: RValue, width: number | null, precision: number | null): string {
   let s: string;
   if (precision !== null && (v.kind === 'int' || v.kind === 'real')) {
-    s = v.kind === 'real' ? v.value.toFixed(precision)
+    s = v.kind === 'real' ? (Math.abs(v.value) < MAX_FIXED ? v.value.toFixed(precision) : display(v))
       : precision > 0 ? `${v.value}.${'0'.repeat(precision)}`
       : String(v.value);
   } else {

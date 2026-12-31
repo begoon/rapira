@@ -28,6 +28,7 @@ export const KIND_NAMES: Record<Kind, Message> = {
   tuple:   say('кортеж', 'tuple'),
   set:     say('множ', 'set'),
   record:  say('запись', 'record'),
+  file:    say('файл', 'file'),
   empty:   say('пусто', '.пусто, no value'),
   proc:    say('процедура', 'procedure'),
   func:    say('функция', 'function'),
@@ -196,7 +197,7 @@ export const msg = {
   // ---- statements ----
   tooDeep: say('Слишком глубокая рекурсия', 'The recursion is too deep'),
   assertionFailed: say('КОНТРОЛЬ нарушен', 'КОНТРОЛЬ failed: its condition is false'),
-  countingLoopNeedsIntegers: say('ДЛЯ … ОТ … ДО … [ШАГ …] ожидает целые', 'ДЛЯ … ОТ … ДО … [ШАГ …] expects integers'),
+  countingLoopNeedsNumbers: say('ДЛЯ … ОТ … ДО … [ШАГ …] ожидает числа', 'ДЛЯ … ОТ … ДО … [ШАГ …] expects numbers'),
   zeroStep: say('ШАГ не может быть 0', "ШАГ can't be 0"),
   badFormat: say('Недопустимая ширина или точность вывода', 'Invalid output width or precision'),
   compoundAssignment: (name: string) => say(
@@ -206,6 +207,16 @@ export const msg = {
   compoundName: (name: string) => say(
     `Составные имена пока не поддерживаются: ${name}`,
     `Compound names are not supported yet: ${name}`,
+  ),
+
+  dataTextNotClosed: say('ВВОД ДАННЫХ: текст не закрыт кавычкой до конца строки', 'ВВОД ДАННЫХ: the text has no closing quote before the end of the line'),
+  dataSeparator: (closing: string, found: string) => say(
+    `ВВОД ДАННЫХ: ожидалось «,» или «${closing}», получено «${found}»`,
+    `ВВОД ДАННЫХ: expected “,” or “${closing}”, got “${found}”`,
+  ),
+  dataNotClosed: (closing: string) => say(
+    `ВВОД ДАННЫХ: данные закончились, а «${closing}» нет`,
+    `ВВОД ДАННЫХ: the input ended without “${closing}”`,
   ),
 
   // ---- calls ----
@@ -249,6 +260,7 @@ export const msg = {
   /** The same inside "КФ: …". */
   filesUnavailableHere: say('файлы недоступны в этой среде исполнения', 'files are not available here'),
   fileNameNotText: (name: string) => say(`${name}: имя файла должно быть текстом`, `${name}: the file name must be a text`),
+  notFile: (name: string, v: RValue) => got(say(`${name} ожидает открытый файл`, `${name} expects an open file`), v),
   fileNotOpen: (handle: string) => say(`файл «${handle}» не открыт`, `the file “${handle}” is not open`),
   badPosition: (n: number) => say(`номер литеры должен быть ≥ 1 (получено: ${n})`, `the character number must be ≥ 1 (got: ${n})`),
   badCount: (n: number) => say(`число литер должно быть ≥ 0 (получено: ${n})`, `the number of characters must be ≥ 0 (got: ${n})`),

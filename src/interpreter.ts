@@ -17,7 +17,8 @@ import { msg } from './messages.ts';
 import { type GraphicsSink, NullSink, BufferingSink } from './graphics.ts';
 import { registerGraphics } from './stdlib/gfx.ts';
 import type { DebugAction, DebugName, DebugSession } from './debug.ts';
-import { type FileSystem, InMemoryFileSystem } from './fs.ts';
+import { type FileHandle, type FileSystem, InMemoryFileSystem } from './fs.ts';
+import { DataReader, wordValue } from './data.ts';
 
 // ---- Host interface ----
 
@@ -79,7 +80,12 @@ const EXIT      = new ExitSignal();
 // host-free defineNativeFns below. File/sound/timing natives close over
 // the Host and are registered separately in the Interpreter constructor.
 
+/** The value of ПИ, until a program gives the name another one. */
+const PI = rReal(Math.PI);
+
 function defineNativeFns(env: Env): void {
+  env.declare('ПИ', PI);
+
   const define = (name: string, arity: number | null, fn: NativeFn): void => {
     env.declare(name, { kind: 'native', name, arity, fn });
   };
@@ -252,6 +258,10 @@ export class Interpreter {
   /** Current input prompt (set by ПРИГЛ, prepended to each console ВВОД token). */
   private inputPrompt = '';
 
+  /** The file last opened under each name. A file can be used by its name even where
+   *  the variable is out of sight or holds something else. */
+  private openedAs = new Map<string, FileHandle>();
+
   /** Routines being executed, outermost first. */
   private calls: string[] = [];
 
@@ -282,11 +292,10 @@ export class Interpreter {
       return host.fs;
     };
 
-    const handleArg = (v: RValue | undefined, name: string): string => {
-      if (!v || v.kind !== 'text') {
-        throw new RuntimeError(msg.fileNameNotText(name));
-      }
-      return normalize(v.value);
+    // `nativeArgs` has replaced a file's name by the file.
+    const handleArg = (v: RValue | undefined, name: string): FileHandle => {
+      if (v?.kind !== 'file') throw new RuntimeError(msg.fileNameNotText(name));
+      return v.handle;
     };
 
     define('ДСЧ', 0, () => rReal(host.random?.() ?? Math.random()));
@@ -355,7 +364,8 @@ export class Interpreter {
   }
 
   isBuiltIn(name: string): boolean {
-    return this.global.peek(name).kind === 'native';
+    const value = this.global.peek(name);
+    return value.kind === 'native' || value === PI;
   }
 
   /** Make the next `run` pause before its first statement. */
@@ -424,7 +434,7 @@ export class Interpreter {
     const names: DebugName[] = [];
     const add = (scope: Env, local: boolean): void => {
       for (const [name, value] of scope.own()) {
-        if (value.kind === 'native' || value.kind === 'proc' || value.kind === 'func') continue;
+        if (value === PI || value.kind === 'native' || value.kind === 'proc' || value.kind === 'func') continue;
         if (!local && env !== this.global && names.some((n) => n.name === name)) continue; // hidden by a local
         names.push({ name, value, local });
       }
@@ -523,12 +533,22 @@ export class Interpreter {
         if (path.kind !== 'text') {
           throw new RuntimeError(msg.expectsGot('ОТКРЫТЬ', 'path', path), s.pos);
         }
-        this.fileOp('ОТКРЫТЬ', s.pos, () => fs.open(path.value, s.handle));
+        const old = env.peek(s.handle);
+        const handle: FileHandle = { name: s.handle };
+        this.fileOp('ОТКРЫТЬ', s.pos, () => {
+          fs.saveAll(); // it may be a file that is open already
+          fs.open(path.value, handle);
+          if (old.kind === 'file' && !old.copied) fs.close(old.handle); // out of reach from now on
+        });
+        this.openedAs.set(s.handle, handle);
+        const file: RValue = { kind: 'file', handle };
+        if (env.has(s.handle)) env.set(s.handle, file);
+        else this.global.declare(s.handle, file); // a file stays open after the routine
         return;
       }
       case 'FileClose': {
         const fs = this.requireFs(s.pos);
-        this.fileOp('ЗАКРЫТЬ', s.pos, () => s.handle === null ? fs.closeAll() : fs.close(s.handle));
+        this.fileOp('ЗАКРЫТЬ', s.pos, () => s.handle === null ? fs.closeAll() : fs.close(this.fileNamed(s.handle, env)));
         return;
       }
       case 'FileErase': {
@@ -543,15 +563,23 @@ export class Interpreter {
       case 'FilePosition': {
         const fs = this.requireFs(s.pos);
         const handle = this.evalExpr(s.handle, env);
-        if (handle.kind !== 'text') throw new RuntimeError(msg.fileNameNotText('ПОЗИЦИЯ'), s.handle.pos);
+        if (handle.kind !== 'text' && handle.kind !== 'file') throw new RuntimeError(msg.fileNameNotText('ПОЗИЦИЯ'), s.handle.pos);
+        const file = handle.kind === 'file' ? handle.handle : this.fileNamed(handle.value, env);
         const v = this.evalExpr(s.value, env);
         if (v.kind !== 'int') {
           throw new RuntimeError(msg.expectsGot('ПОЗИЦИЯ', 'integer', v), s.pos);
         }
-        this.fileOp('ПОЗИЦИЯ', s.pos, () => fs.seek(normalize(handle.value), Number(v.value)));
+        this.fileOp('ПОЗИЦИЯ', s.pos, () => fs.seek(file, Number(v.value)));
         return;
       }
     }
+  }
+
+  /** The file that a program calls `name`. If there is none, using the result says so. */
+  private fileNamed(name: string, env: Env): FileHandle {
+    const key = normalize(name);
+    const v = env.peek(key);
+    return v.kind === 'file' ? v.handle : this.openedAs.get(key) ?? { name: key };
   }
 
   private requireFs(pos: Pos): FileSystem {
@@ -596,11 +624,23 @@ export class Interpreter {
         const from = this.evalExpr(header.from, env);
         const to = this.evalExpr(header.to, env);
         const step = header.step ? this.evalExpr(header.step, env) : rInt(1);
-        if (from.kind !== 'int' || to.kind !== 'int' || step.kind !== 'int') {
-          throw new RuntimeError(msg.countingLoopNeedsIntegers, header.pos);
+        const isNumber = (v: RValue) => v.kind === 'int' || v.kind === 'real';
+        if (!isNumber(from) || !isNumber(to) || !isNumber(step)) {
+          throw new RuntimeError(msg.countingLoopNeedsNumbers, header.pos);
+        }
+        if (step.value == 0) throw new RuntimeError(msg.zeroStep, header.pos);
+        if (from.kind === 'real' || step.kind === 'real') {
+          const [start, end, by] = [from, to, step].map((v) => Number(v.value)) as [number, number, number];
+          for (let k = 0; ; k++) {
+            // Adding the step again and again, or keeping the last digits, would lose the
+            // end value: 0.1 + 0.1 + 0.1 is a little more than 0.3.
+            const x = k === 0 ? start : Number((start + k * by).toPrecision(15));
+            if (by > 0 ? !(x <= end) : !(x >= end)) return;
+            env.set(header.varName, k === 0 ? from : rReal(x));
+            if (!runBody()) return;
+          }
         }
         const stepN = step.value;
-        if (stepN === 0n) throw new RuntimeError(msg.zeroStep, header.pos);
         for (
           let i = from.value;
           stepN > 0n ? i <= to.value : i >= to.value;
@@ -642,7 +682,7 @@ export class Interpreter {
     const text = parts.join('') + (s.suppressNewline ? '' : '\n');
     if (s.direction.kind === 'file') {
       const fs = this.requireFs(s.pos);
-      const { handle } = s.direction;
+      const handle = this.fileNamed(s.direction.handle, env);
       this.fileOp('ВЫВОД В ФАЙЛ', s.pos, () => fs.writeText(handle, text));
       return;
     }
@@ -663,7 +703,7 @@ export class Interpreter {
     const readLine = (): string | null => {
       if (s.direction.kind === 'file') {
         const fs = this.requireFs(s.pos);
-        const { handle } = s.direction;
+        const handle = this.fileNamed(s.direction.handle, env);
         return this.fileOp('ВВОД ИЗ ФАЙЛА', s.pos, () => fs.atEof(handle) ? null : fs.readLine(handle));
       }
       if (this.inputPrompt && s.direction.kind === 'console') this.host.write(this.inputPrompt);
@@ -672,6 +712,19 @@ export class Interpreter {
 
     if (s.mode === 'texts') {
       for (const t of s.targets) this.evalAssign(t, rText(readLine() ?? ''), env);
+      return;
+    }
+    if (s.mode === 'data') {
+      const reader = new DataReader(readLine);
+      for (const t of s.targets) {
+        let v: RValue;
+        try {
+          v = reader.next() ?? EMPTY;
+        } catch (e) {
+          throw e instanceof RuntimeError && !e.pos ? new RuntimeError(e.text, s.pos) : e;
+        }
+        this.evalAssign(t, v, env);
+      }
       return;
     }
     let tokens: string[] = [];
@@ -685,13 +738,7 @@ export class Interpreter {
     };
     for (const t of s.targets) {
       const tok = nextToken();
-      let v: RValue;
-      if (tok === null)                         v = EMPTY;
-      else if (/^-?\d+$/.test(tok))             v = rInt(BigInt(tok));
-      else if (/^-?\d+(\.\d+)?([eEЕе][+-]?\d+)?$/.test(tok)) {
-        v = rReal(parseFloat(tok.replace(/[Ее]/g, 'e')));
-      } else                                    v = rText(tok);
-      this.evalAssign(t, v, env);
+      this.evalAssign(t, tok === null ? EMPTY : wordValue(tok), env);
     }
   }
 
@@ -769,7 +816,9 @@ export class Interpreter {
           throw new RuntimeError(msg.compoundName(e.segments.join("'")), e.pos);
         }
         return env.get(e.segments[0]!);
-      case 'UnOp':  return this.evalUnary(e.op, requireValue(e.operand, this.evalInside(e.operand, env)), e.pos);
+      case 'UnOp':
+        if (e.op === 'at') return this.evalPosition(e.operand, env, e.pos);
+        return this.evalUnary(e.op, requireValue(e.operand, this.evalInside(e.operand, env)), e.pos);
       case 'BinOp': return this.evalBinary(e.op, e.left, e.right, env, e.pos);
       case 'Index': {
         const obj = requireValue(e.obj, this.evalInside(e.obj, env, e.index));
@@ -790,6 +839,23 @@ export class Interpreter {
       }
       case 'Call': return this.callExpr(e.callee, e.args, env, e.pos);
     }
+  }
+
+  /** `@Ф` — the current position in a file. */
+  private evalPosition(operand: Expr, env: Env, pos: Pos): RValue {
+    const fs = this.requireFs(pos);
+    const v = this.fileArg(operand, env);
+    if (v.kind !== 'file') throw new RuntimeError(msg.notFile('@', v), operand.pos);
+    return rInt(this.fileOp('@', pos, () => fs.tell(v.handle)));
+  }
+
+  /** Evaluate an operand that should be a file. A name stands for the file opened under it,
+   *  unless the variable holds a text, which is then the name. Other values come back as they are. */
+  private fileArg(e: Expr, env: Env): RValue {
+    const v = this.evalInside(e, env);
+    if (v.kind === 'file') return v;
+    if (v.kind === 'text') return { kind: 'file', handle: this.fileNamed(v.value, env) };
+    return e.kind === 'Name' ? { kind: 'file', handle: this.fileNamed(e.segments.join("'"), env) } : v;
   }
 
   /** Evaluate an operand only to look inside it. `next` and `last` will be evaluated
@@ -902,12 +968,7 @@ export class Interpreter {
   }
 
   private nativeArgs(name: string, argsE: Expr[], env: Env): RValue[] {
-    return argsE.map((a, i) => {
-      const v = this.evalExpr(a, env);
-      // A file's name is not a variable; one that holds a text gives the name that way.
-      const isFile = i === 0 && v.kind !== 'text' && a.kind === 'Name' && TAKES_FILE.has(name);
-      return isFile ? rText(a.segments.join("'")) : v;
-    });
+    return argsE.map((a, i) => i === 0 && TAKES_FILE.has(name) ? this.fileArg(a, env) : this.evalExpr(a, env));
   }
 
   private notCallable(calleeE: Expr, callee: RValue, pos: Pos): RuntimeError {

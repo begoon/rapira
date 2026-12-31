@@ -304,10 +304,11 @@ describe('СТЕРЕТЬ', () => {
       expect(() => fs.erase(join(dir, 'sub'))).toThrow('это каталог');
       expect(() => fs.erase(join(dir, 'none'))).toThrow('нет такого файла');
 
-      fs.open(file, 'Ф');
+      const handle = { name: 'Ф' };
+      fs.open(file, handle);
       expect(() => fs.erase(relative('.', file))).toThrow('файл открыт');
       expect(() => fs.erase(link)).toThrow('файл открыт');
-      fs.close('Ф');
+      fs.close(handle);
 
       fs.erase(link); // the link, not what it leads to
       expect(existsSync(link)).toBe(false);

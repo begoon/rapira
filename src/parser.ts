@@ -458,8 +458,9 @@ class Parser {
       if (this.match('NLF')) suppress = true;
       this.eat('COLON', wanted.colonBeforeOutput);
     }
-    const items: OutputItem[] = [this.parseOutputItem()];
-    while (this.match('COMMA')) items.push(this.parseOutputItem());
+    // An empty list prints an empty line. It needs its `;`: a word such as ВСЕ would be a name.
+    const items: OutputItem[] = this.at('SEMI', 'EOF') ? [] : [this.parseOutputItem()];
+    while (items.length > 0 && this.match('COMMA')) items.push(this.parseOutputItem());
     return { kind: 'Output', direction, suppressNewline: suppress, items, pos: t.pos };
   }
 
@@ -686,12 +687,12 @@ class Parser {
     return this.parsePower();
   }
 
-  /** `#` belongs to the operand right after it (§16), so `#Т ** 2` is `(#Т) ** 2`. */
+  /** `#` and `@` belong to the operand right after them (§16), so `#Т ** 2` is `(#Т) ** 2`. */
   private parseLength(): Expr {
-    if (!this.at('HASH')) return this.parsePostfix(this.parseAtom());
+    if (!this.at('HASH', 'AT')) return this.parsePostfix(this.parseAtom());
     const t = this.advance();
     const operand = this.parsePostfix(this.parseAtom());
-    return { kind: 'UnOp', op: 'len', operand, pos: t.pos };
+    return { kind: 'UnOp', op: t.kind === 'HASH' ? 'len' : 'at', operand, pos: t.pos };
   }
 
   private parsePower(): Expr {

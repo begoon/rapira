@@ -10,6 +10,10 @@ const check = (src: string): string[] =>
   unsetNames(parse(tokenize(src)), (n) => interp.isBuiltIn(n)).map((w) => `${w.pos.line}:${w.pos.col} ${w.text.ru}`);
 
 describe('names that are never set', () => {
+  test('ПИ and the names of files are set', () => {
+    expect(check('? ПИ; ОТКРЫТЬ "a" КАК Ф; Ф -> Г; ? @Г;')).toEqual([]);
+  });
+
   test('are reported once, with the name probably meant', () => {
     expect(check('1 -> СУММА;\nЕСЛИ СУМА = 1 ТО ? СУМА ВСЕ;'))
       .toEqual(['2:6 имя «СУМА» нигде не получает значения; возможно, это «СУММА»']);

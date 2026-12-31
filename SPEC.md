@@ -76,6 +76,7 @@ Block comments, can span lines, can contain newlines:
 | ---- | ------------------------------------ |
 | `-`  | numeric negation                     |
 | `#`  | length of text/tuple, cardinality of set |
+| `@`  | current 1-based position in an open file: `@Ф` |
 | `НЕ` | logical negation                     |
 
 ### Binary
@@ -143,6 +144,8 @@ Targets may be qualified: `Х`, `К[2]`, `К[5:6]` (slice), `АНКЕТА.ФАМ
 ДЛЯ x ИЗ collection ::  ...  ВСЕ
 ```
 
+`a`, `b` and `s` may be real. The values are then `a + s`, `a + 2*s` and so on, rounded to 15 digits so that `ДЛЯ Х ОТ 0 ДО 0.3 ШАГ 0.1` reaches `0.3`.
+
 ### Output (§28)
 
 ```rapira
@@ -151,7 +154,9 @@ Targets may be qualified: `Х`, `К[2]`, `К[5:6]` (slice), `АНКЕТА.ФАМ
 ВЫВОД : Х:10:3 , А , Б:5 ;   (* per-item width and precision *)
 ```
 
-`БПС` ("без перевода строки") suppresses the trailing newline.
+`БПС` ("без перевода строки") suppresses the trailing newline. An empty list, `?;` or `ВЫВОД:;`, prints an empty line; the `;` is required, because `? ВСЕ` would print the name `ВСЕ`.
+
+Real numbers from 10¹⁵ up that have a fraction, all real numbers from 10²¹ up, and those below 0.0001 are printed with an exponent, as on the Agat: `0.9227Е126`, `0.15Е-06`.
 
 `НА ЭКРАН` and `НА БУМАГУ` both write to standard output. For files, see *File I/O* below.
 
@@ -160,6 +165,10 @@ Targets may be qualified: `Х`, `К[2]`, `К[5:6]` (slice), `АНКЕТА.ФАМ
 ```rapira
 ВВОД [ ТЕКСТОВ | ДАННЫХ ] : target, target, … ;
 ```
+
+- `ТЕКСТОВ` reads a whole line for each target, as text.
+- `ДАННЫХ` reads values written as in a program: numbers, texts in quotes, tuples and sets of these. Commas, spaces and line ends separate them, and a tuple or set may take several lines. The rest of the last line is dropped. A word without quotes is read as text (our addition). A mistake in the data is a run-time error; on the Agat the program asked again.
+- With neither word, a line is split at spaces, and each piece is a number if it looks like one, otherwise text. (In the manual this is the same as `ТЕКСТОВ`.)
 
 ### Routine call
 
@@ -272,6 +281,7 @@ In addition to operators, the following are reserved (case-insensitive):
 | `SQRT(Х)` | `КОР`                | square root                          |
 | `SIN(Х)`, `COS(Х)` |             | sine and cosine, argument in radians (our addition) |
 | `LN(Х)`   |                      | natural logarithm (our addition)     |
+| `ПИ`      |                      | not a function but a name with the value π, which a program may change |
 | `ДСЧ()`   |                      | random real in [0; 1)                |
 | `КОД(Л)`  |                      | char code of single-character text   |
 | `АЛФ(N)`  |                      | character for code                   |
@@ -404,7 +414,7 @@ Default canvas is 256 × 256 (Агат-7 high-res), origin top-left, y-down. On 
 ЗАКРЫТЬ Ф;
 ```
 
-Handle identifiers are normalised to upper-case at parse time (so `Ф` and `ф` refer to the same handle). `ВВОД ИЗ ФАЙЛА … ДАННЫХ : …` tokenises and auto-detects integers / reals / text per token. Blank lines are skipped in this mode. Reading past EOF yields `.пусто` for `ДАННЫХ` mode and the empty text for `ТЕКСТОВ`; console input behaves the same way at end of input. In the playground, console input is the lines of the input box.
+Handle identifiers are normalised to upper-case at parse time (so `Ф` and `ф` refer to the same handle). `ВВОД ИЗ ФАЙЛА … ДАННЫХ : …` reads values as described under *Input*. Blank lines are skipped in this mode. Reading past EOF yields `.пусто` for `ДАННЫХ` mode and the empty text for `ТЕКСТОВ`; console input behaves the same way at end of input. In the playground, console input is the lines of the input box.
 
 Some parts are optional (§32, §36):
 
@@ -415,6 +425,8 @@ Some parts are optional (§32, §36):
 ```
 
 The 1985 text gives this syntax without its meaning. We take the file name from the handle, spelled as in the program (this matters on case-sensitive disks), and let `ЗАКРЫТЬ` without a name close every open file.
+
+An open file is a value (`ВИД` gives `файл`), held by the variable named after `КАК`. It can be assigned, put in a tuple or passed to a routine, and every copy refers to the same open file and position. Opening another file under the same name closes the first, unless it was copied. If the variable is given another value, the file stays open and its name still works (in the manual it is closed).
 
 Text written to a file reaches the disk when the file is closed, when the program ends, and before the program waits for input or in `ПАУЗА`. The CLI also saves open files after an error or Ctrl-C.
 
@@ -428,9 +440,9 @@ Text written to a file reaches the disk when the file is closed, when the progra
 ЗАКРЫТЬ Ф;
 ```
 
-Position 1 is the first character. Values past EOF clamp to one-past-end (subsequent reads return `''` / `.пусто`). Position 0 or negative is an error. The grammar allows any expression before `=`: a bare name is the file's name in the program, and anything else must give that name as text, as in `ПОЗИЦИЯ "Ф" = 1` or `ПОЗИЦИЯ (ИМЯ) = 1`. Until `ПОЗИЦИЯ` is used on a handle, writes append to the file; afterwards they overwrite at the cursor and advance it.
+Position 1 is the first character. Values past EOF clamp to one-past-end (subsequent reads return `''` / `.пусто`). Position 0 or negative is an error. The grammar allows any expression before `=`: a bare name is the file's name in the program, and anything else must give a file or its name as text, as in `ПОЗИЦИЯ "Ф" = 1` or `ПОЗИЦИЯ (ИМЯ) = 1`. Until `ПОЗИЦИЯ` is used on a handle, writes append to the file; afterwards they overwrite at the cursor and advance it.
 
-`ПОЗИЦИЯ_В(имя)` (our addition — not in the original spec) returns the current 1-based position; `КФ`, `ЧТФ` and `ПОЗИЦИЯ_В` take the file's name as it is, `КФ(Ф)`, or as text, `КФ("Ф")`.
+`ПОЗИЦИЯ_В(имя)` (our addition — not in the original spec) returns the current 1-based position, like `@Ф`; `КФ`, `ЧТФ` and `ПОЗИЦИЯ_В` take the file's name as it is, `КФ(Ф)`, or as text, `КФ("Ф")`.
 
 **Deleting — `СТЕРЕТЬ`** (§36) takes the file's name on disk as text, not a handle:
 

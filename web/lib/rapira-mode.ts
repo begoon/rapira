@@ -96,7 +96,7 @@ const parser: StreamParser<State> = {
       return 'operator';
     }
 
-    if (/[+\-*/=<>#!?;,:()\[\]]/.test(ch)) {
+    if (/[+\-*/=<>#@!?;,:()\[\]]/.test(ch)) {
       stream.next();
       return 'operator';
     }

@@ -3,9 +3,8 @@
  * clean runtime error if a Rapira program tries to do file I/O (this is
  * how the web playground refuses files — no fs, no leaking secrets).
  *
- * Handles are addressed by their Rapira-side identifier (the name after
- * `КАК` in ОТКРЫТЬ, e.g. `ИФ`). The handle string is what `ВЫВОД В ФАЙЛ
- * ИФ` and `ВВОД ИЗ ФАЙЛА ИФ` use to refer to the open file.
+ * Each opening of a file has a handle of its own, which a Rapira value holds:
+ * after `Ф -> Г` both names refer to the same open file.
  *
  * Reads are line-oriented; writes go to an in-memory buffer; the
  * implementation decides when/whether to flush to durable storage.
@@ -14,12 +13,14 @@
 import { FileError } from './errors.ts';
 import { msg } from './messages.ts';
 
+/** `name` is what the program called the file on opening it, for messages. */
+export interface FileHandle { readonly name: string }
+
 export interface FileSystem {
-  /** Open `path` and label it as `handle`. If the file doesn't exist it
-   *  starts empty. Replaces any previously-open file under `handle`. */
-  open(path: string, handle: string): void;
+  /** Open `path` as `handle`. If the file doesn't exist it starts empty. */
+  open(path: string, handle: FileHandle): void;
   /** Flush and release a handle. No-op if not open. */
-  close(handle: string): void;
+  close(handle: FileHandle): void;
   /** Flush and release every open handle. */
   closeAll(): void;
   /** Delete the file `path`. Fails if it doesn't exist or is open. */
@@ -28,23 +29,20 @@ export interface FileSystem {
   saveAll(): void;
   /** Write text to the open file under `handle`: at the end, or over the
    *  existing text at the cursor once `seek` has been called. */
-  writeText(handle: string, s: string): void;
+  writeText(handle: FileHandle, s: string): void;
   /** Read the next line (without the trailing newline) from `handle`.
    *  Returns the empty string at end-of-file. */
-  readLine(handle: string): string;
-  /** Read the next whitespace-delimited token, skipping leading
-   *  whitespace and newlines. Returns '' at EOF. */
-  readToken(handle: string): string;
+  readLine(handle: FileHandle): string;
   /** Set the 1-based character position of reads and writes. Position 1 is
    *  the first character; values > length put the cursor at EOF. */
-  seek(handle: string, position: number): void;
+  seek(handle: FileHandle, position: number): void;
   /** Current 1-based character position (1 .. #file + 1). */
-  tell(handle: string): number;
+  tell(handle: FileHandle): number;
   /** True if the read cursor is at end-of-file. */
-  atEof(handle: string): boolean;
+  atEof(handle: FileHandle): boolean;
   /** Read up to `n` consecutive characters as text, advancing the cursor.
    *  Returns fewer than `n` characters at EOF; returns '' if already at EOF. */
-  readChars(handle: string, n: number): string;
+  readChars(handle: FileHandle, n: number): string;
 }
 
 interface FileEntry {
@@ -62,7 +60,7 @@ interface FileEntry {
  * on `open`, edited in memory, and saved on `close` if it changed.
  */
 export abstract class BufferedFileSystem implements FileSystem {
-  private handles = new Map<string, FileEntry>();
+  private handles = new Map<FileHandle, FileEntry>();
 
   /** Contents of `path`, or '' if it doesn't exist. */
   protected abstract load(path: string): string;
@@ -72,13 +70,13 @@ export abstract class BufferedFileSystem implements FileSystem {
   /** The same for every spelling of a path to one file. */
   protected identity(path: string): string { return path; }
 
-  open(path: string, handle: string): void {
+  open(path: string, handle: FileHandle): void {
     this.handles.set(handle, {
       path, contents: this.load(path), readPos: 0, positioned: false, dirty: false,
     });
   }
 
-  close(handle: string): void {
+  close(handle: FileHandle): void {
     const h = this.handles.get(handle);
     if (!h) return;
     if (h.dirty) this.save(h.path, h.contents);
@@ -102,9 +100,9 @@ export abstract class BufferedFileSystem implements FileSystem {
     this.remove(path);
   }
 
-  writeText(handle: string, s: string): void {
+  writeText(handle: FileHandle, s: string): void {
     const h = this.handles.get(handle);
-    if (!h) throw new FileError(msg.fileNotOpen(handle));
+    if (!h) throw new FileError(msg.fileNotOpen(handle.name));
     h.dirty = true;
     if (!h.positioned) { h.contents += s; return; }
     const end = h.readPos + s.length;
@@ -112,9 +110,9 @@ export abstract class BufferedFileSystem implements FileSystem {
     h.readPos = end;
   }
 
-  readLine(handle: string): string {
+  readLine(handle: FileHandle): string {
     const h = this.handles.get(handle);
-    if (!h) throw new FileError(msg.fileNotOpen(handle));
+    if (!h) throw new FileError(msg.fileNotOpen(handle.name));
     if (h.readPos >= h.contents.length) return '';
     const nl = h.contents.indexOf('\n', h.readPos);
     const line = nl === -1
@@ -124,39 +122,30 @@ export abstract class BufferedFileSystem implements FileSystem {
     return line.replace(/\r$/, '');
   }
 
-  readToken(handle: string): string {
+  seek(handle: FileHandle, position: number): void {
     const h = this.handles.get(handle);
-    if (!h) throw new FileError(msg.fileNotOpen(handle));
-    while (h.readPos < h.contents.length && /\s/.test(h.contents[h.readPos]!)) h.readPos++;
-    const start = h.readPos;
-    while (h.readPos < h.contents.length && !/\s/.test(h.contents[h.readPos]!)) h.readPos++;
-    return h.contents.slice(start, h.readPos);
-  }
-
-  seek(handle: string, position: number): void {
-    const h = this.handles.get(handle);
-    if (!h) throw new FileError(msg.fileNotOpen(handle));
+    if (!h) throw new FileError(msg.fileNotOpen(handle.name));
     if (position < 1) throw new FileError(msg.badPosition(position));
     // Clamp to one past EOF (an explicit EOF marker is fine).
     h.readPos = Math.min(position - 1, h.contents.length);
     h.positioned = true;
   }
 
-  tell(handle: string): number {
+  tell(handle: FileHandle): number {
     const h = this.handles.get(handle);
-    if (!h) throw new FileError(msg.fileNotOpen(handle));
+    if (!h) throw new FileError(msg.fileNotOpen(handle.name));
     return h.readPos + 1;
   }
 
-  atEof(handle: string): boolean {
+  atEof(handle: FileHandle): boolean {
     const h = this.handles.get(handle);
-    if (!h) throw new FileError(msg.fileNotOpen(handle));
+    if (!h) throw new FileError(msg.fileNotOpen(handle.name));
     return h.readPos >= h.contents.length;
   }
 
-  readChars(handle: string, n: number): string {
+  readChars(handle: FileHandle, n: number): string {
     const h = this.handles.get(handle);
-    if (!h) throw new FileError(msg.fileNotOpen(handle));
+    if (!h) throw new FileError(msg.fileNotOpen(handle.name));
     if (n < 0) throw new FileError(msg.badCount(n));
     const end = Math.min(h.readPos + n, h.contents.length);
     const s = h.contents.slice(h.readPos, end);

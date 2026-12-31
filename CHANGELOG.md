@@ -9,6 +9,20 @@ What changed for people who use Rapira, on the command line (`npx rapira`) and a
 - `ТКС` writes text on a drawing in any size, slant and direction, as in the 1985 programmer's manual.
 - `СИМРИС` makes points, lines, rectangles and the turtle draw with a symbol.
 - A bar chart with labels among the examples.
+- `@Ф` gives the current position in a file, as in `ПОЗИЦИЯ Ф = @Ф + 5`.
+- An open file can be assigned to another name, put in a tuple or passed to a procedure.
+- `?;` and `ВЫВОД:;` print an empty line.
+- `ДЛЯ` loops can count in fractions: `ДЛЯ Х ОТ 0 ДО 1 ШАГ 0.1`.
+- `ПИ` has the value π.
+
+### Changed
+
+- Very large and very small numbers are printed as on the Agat, `0.9227Е126` instead of `9.227e+125`.
+
+### Fixed
+
+- `ВВОД ДАННЫХ` reads tuples, sets and texts in quotes, even over several lines, and accepts commas between values. Before, `<1, 2>` became the text `<1,`.
+- Opening another file under a name in use saves what was written to the first one. Before, it was lost.
 
 ## 0.8.0 — 2026-12-31
 

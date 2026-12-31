@@ -31,7 +31,7 @@ export function unsetNames(program: Program, isBuiltIn: (name: string) => boolea
       case 'Slice': read(e.obj); readAll(e.from, e.to); return;
       case 'Field': read(e.obj); return;
       case 'Call':  call(e.callee, e.args); return;
-      case 'UnOp':  read(e.operand); return;
+      case 'UnOp':  if (e.op !== 'at' || e.operand.kind !== 'Name') read(e.operand); return; // @Ф: a file's name
       case 'BinOp': read(e.left); read(e.right); return;
     }
   };
@@ -93,7 +93,8 @@ export function unsetNames(program: Program, isBuiltIn: (name: string) => boolea
       case 'Output':  for (const it of s.items) readAll(it.expr, it.width, it.precision); return;
       case 'Input':   s.targets.forEach(write); return;
       case 'Control': read(s.cond); return;
-      case 'FileOpen': case 'FileErase': read(s.path); return;
+      case 'FileOpen':  read(s.path); set.add(s.handle); return;
+      case 'FileErase': read(s.path); return;
       case 'FilePosition': read(s.handle); read(s.value); return;
       case 'ProcDef': case 'FuncDef':
         set.add(s.name);
