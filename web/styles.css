@@ -31,10 +31,9 @@ body {
   flex-wrap: wrap;
 }
 .header h1 { margin: 0; font-size: 14px; color: var(--accent); font-weight: 600; }
-.header .status { color: var(--muted); font-size: 12px; flex: 1; }
+.header .status { color: var(--muted); font-size: 12px; flex: 1 1 200px; min-width: 0; }
 .header .status.error { color: var(--error); }
 
-.header label { font-size: 11px; color: var(--muted); margin-right: 6px; text-transform: uppercase; letter-spacing: 0.06em; }
 .header select,
 .header button {
   background: var(--bg);
@@ -50,7 +49,6 @@ body {
 .header button:hover:enabled { border-color: var(--accent); }
 .header button:disabled { color: var(--muted); opacity: 0.6; cursor: default; }
 #example-select { max-width: 260px; }
-.header .status { min-width: 0; }
 .header a { color: var(--link); font-size: 12px; }
 .run-controls { display: flex; gap: 6px; }
 

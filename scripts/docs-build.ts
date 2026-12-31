@@ -16,10 +16,8 @@ import { runWith } from '../src/interpreter.ts';
 import { inputLines, PlaygroundHost } from '../web/lib/playground-host.ts';
 import { rapiraLanguage } from '../web/lib/rapira-mode.ts';
 import { encodeShare } from '../web/lib/share.ts';
-
-const SITE = 'https://rapira-lang.org';
-
-type Lang = 'ru' | 'en';
+import type { Lang } from '../web/lib/strings.ts';
+import { PLAYGROUND_PATH, SITE } from './playground-pages.ts';
 
 interface Page {
   /** Markdown source, relative to the repository root. */
@@ -108,7 +106,7 @@ async function renderExample(code: string, input: string, page: Page, root: stri
     parts.push(`<div class="drawing" role="img" aria-label="${t.drawing}">${svg}</div>`);
   }
   const hash = await encodeShare({ program: code, input });
-  parts.push(`<a class="open" href="${root}${hash}">${t.open}</a>`);
+  parts.push(`<a class="open" href="${root}${PLAYGROUND_PATH[page.lang]}${hash}">${t.open}</a>`);
   return `<div class="example">${parts.join('')}</div>`;
 }
 
@@ -181,8 +179,8 @@ export async function renderPage(page: Page): Promise<string> {
   </head>
   <body>
     <header class="site-header">
-      <a class="brand" href="${root}">РАПИРА</a>
-      <nav aria-label="${t.docs}"><a href="${root}">${t.playground}</a><a href="${root}${otherPath}" lang="${otherLang}" hreflang="${otherLang}">${t.other}</a><a href="https://github.com/begoon/rapira">GitHub</a></nav>
+      <a class="brand" href="${root}${PLAYGROUND_PATH[page.lang]}">РАПИРА</a>
+      <nav aria-label="${t.docs}"><a href="${root}${PLAYGROUND_PATH[page.lang]}">${t.playground}</a><a href="${root}${otherPath}" lang="${otherLang}" hreflang="${otherLang}">${t.other}</a><a href="https://github.com/begoon/rapira">GitHub</a></nav>
       <button id="theme-button" type="button" aria-label="${t.theme}" title="${t.theme}">◐</button>
     </header>
     <div class="columns">

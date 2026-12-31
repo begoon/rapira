@@ -4,7 +4,7 @@ Rapira (РАПИРА, "rapier") is a teaching language with Russian keywords. G.
 
 There is nothing to install: every example has a link that opens it in the editor on this site. Change the program and it runs again straight away.
 
-The keywords are in Russian, so each section explains the ones it uses. The [glossary](#glossary) at the end lists them all.
+The keywords are in Russian, so each section explains the ones it uses. The [glossary](#glossary) at the end lists them all. Error messages are in Russian too, but the editor marks the place they refer to.
 
 ## First program
 

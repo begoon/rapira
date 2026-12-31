@@ -54,6 +54,7 @@ web/                     vanilla DOM + CodeMirror 6 playground
   lib/                   renderer.ts (canvas), rapira-mode.ts (CodeMirror language + light/dark highlight)
 
 scripts/docs-build.ts    Markdown → docs pages (guides, SPEC.md, SPEC.ru.md, RAPIRA.md)
+scripts/playground-pages.ts  the bundled page → `/` and `/en/`; English example titles
 scripts/web-build.ts     Bun-only build driver (replaces Vite). Also copies tests/snippets/ → docs/examples/
 
 tests/
@@ -131,6 +132,10 @@ Most tests use the `run(src, input?)` convenience in `src/interpreter.ts`; tests
 - The worker streams `progress` messages (`web/lib/playground-host.ts`), so Stop keeps partial output. The page clears the previous output and canvas on the worker's `start` message.
 - Share links (`web/lib/share.ts`) carry `[program, input]` as deflated JSON in the URL fragment, `#p=…`. Links people have saved depend on this format, so a change needs a new prefix.
 - Input lines come from the textarea up front. Blocking for typed input mid-run would need memory shared with the page, hence the same unavailable headers.
+
+### Playground languages
+
+There is one playground. `scripts/playground-pages.ts` writes the bundled page to `/` and `/en/`, differing in `<html lang>` and the head; `main.ts` reads that and takes every visible string from `web/lib/strings.ts`. Don't put text in `main.ts`. A string missing in one language fails the type check. Interpreter messages stay Russian in both. A new snippet needs an English title in `EXAMPLE_TITLES_EN`.
 
 ### Docs pages
 

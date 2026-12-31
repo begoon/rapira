@@ -17,7 +17,7 @@ describe('docs pages', () => {
         const url = new URL(href!, `http://site/${path}`);
         if (url.host !== 'site' || url.hash.startsWith('#p=')) continue;
         const target = url.pathname.slice(1);
-        if (target === '' || target === 'docs.css') continue;
+        if (['', 'en/', 'docs.css'].includes(target)) continue;
         const page = rendered.get(target);
         expect(page, `${path}: ${href}`).toBeDefined();
         if (url.hash) expect(page!, `${path}: ${href}`).toContain(`id="${decodeURIComponent(url.hash.slice(1))}"`);
@@ -28,6 +28,7 @@ describe('docs pages', () => {
   test('every example opens in the playground as written', async () => {
     for (const page of PAGES.filter((p) => p.source.includes('guide'))) {
       const hashes = [...rendered.get(page.path)!.matchAll(/href="[^"#]*(#p=[^"]*)"/g)].map((m) => m[1]!);
+      expect(rendered.get(page.path)!).toContain(page.lang === 'en' ? 'href="../../en/#p=' : 'href="../#p=');
       const links = await Promise.all(hashes.map(async (hash) => (await decodeShare(hash))!));
       const written = programs(page.source);
       const body = (kind: string): string[] => written

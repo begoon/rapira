@@ -17,20 +17,20 @@ import { clearMark, editorMarks, markError, markPausedLine } from './lib/editor-
 import { decodeShare, encodeShare } from './lib/share.ts';
 import { inputLines, type PausedState } from './lib/playground-host.ts';
 import { startRendering } from './lib/renderer.ts';
+import { STRINGS, type Lang } from './lib/strings.ts';
 import type { GfxEvent } from '../src/graphics.ts';
 import type { WorkerIn, WorkerOut } from './worker.ts';
 
 type Theme = 'light' | 'dark';
 
-const SAMPLE = `(* Чертёжник рисует звезду *)
-ЦВЕТ(1);
-ПОВТОР 5 РАЗА ::
-   ВПЕРЕД(80);
-   НАПРАВО(144)
-ВСЕ;
+// ---- language ----
 
-? "Готово!";
-`;
+const lang: Lang = document.documentElement.lang === 'en' ? 'en' : 'ru';
+const t = STRINGS[lang];
+/** The site root as seen from this page: `/` in Russian, `/en/` in English. */
+const root = lang === 'en' ? '../' : './';
+const otherLang: Lang = lang === 'en' ? 'ru' : 'en';
+const otherPlayground = lang === 'en' ? '../' : './en/';
 
 // ---- DOM scaffold ----
 
@@ -41,42 +41,37 @@ app.innerHTML = `
   <div class="layout">
     <header class="header">
       <h1>РАПИРА</h1>
-      <label for="example-select">Пример:</label>
-      <select id="example-select" aria-label="Загрузить пример">
-        <option value="">— выбрать —</option>
+      <select id="example-select" aria-label="${t.loadExample}">
+        <option value="">${t.chooseExample}</option>
       </select>
       <span class="run-controls">
-        <button id="run-button" type="button">▶ Запустить</button>
-        <button id="step-button" type="button" title="Выполнять программу по одной строке">↷ Шаг</button>
-        <button id="stop-button" type="button" disabled>■ Стоп</button>
-        <button id="share-button" type="button" title="Скопировать ссылку на программу и её данные">Поделиться</button>
+        <button id="run-button" type="button">${t.run}</button>
+        <button id="step-button" type="button" title="${t.stepHint}">${t.step}</button>
+        <button id="stop-button" type="button" disabled>${t.stop}</button>
+        <button id="share-button" type="button" title="${t.shareHint}">${t.share}</button>
       </span>
-      <span id="status" class="status" role="status">готов</span>
-      <a href="./docs/">Документация</a>
-      <a href="./en/docs/" lang="en" hreflang="en">Docs in English</a>
-      <label for="theme-select">Тема:</label>
-      <select id="theme-select" aria-label="Тема оформления">
-        <option value="light">светлая</option>
-        <option value="dark">тёмная</option>
-      </select>
+      <span id="status" class="status" role="status">${t.ready}</span>
+      <a href="${root}${lang === 'en' ? 'en/docs/' : 'docs/'}">${t.docs}</a>
+      <a id="language-link" href="${otherPlayground}" lang="${otherLang}" hreflang="${otherLang}">${lang === 'en' ? 'Русский' : 'English'}</a>
+      <button id="theme-button" type="button" aria-label="${t.switchTheme}" title="${t.switchTheme}">◐</button>
     </header>
     <section class="pane editor-pane">
-      <div class="pane-title">программа</div>
+      <div class="pane-title">${t.program}</div>
       <div id="editor"></div>
-      <label class="pane-title" for="input">входные данные, построчно</label>
+      <label class="pane-title" for="input">${t.input}</label>
       <textarea id="input" class="text-input" rows="4" spellcheck="false" autocomplete="off"></textarea>
     </section>
     <section class="pane">
-      <div class="pane-title">вывод</div>
+      <div class="pane-title">${t.output}</div>
       <div class="output-pane">
         <div id="text-out" class="text-output"></div>
         <div id="debug-panel" class="debug-panel" hidden>
-          <div class="pane-title">имена</div>
+          <div class="pane-title">${t.names}</div>
           <dl id="names" class="names"></dl>
-          <div id="no-names" class="no-names">пока нет</div>
+          <div id="no-names" class="no-names">${t.noNames}</div>
           <form id="command-form" class="command-form">
-            <label for="command">отладка&gt;</label>
-            <input id="command" type="text" placeholder="? Х;  или  5 -> Х;" spellcheck="false" autocomplete="off">
+            <label for="command">${t.debugPrompt.replace('>', '&gt;')}</label>
+            <input id="command" type="text" placeholder="${t.debugExample}" spellcheck="false" autocomplete="off">
           </form>
         </div>
         <div id="canvas-host" class="canvas-host" hidden>
@@ -103,7 +98,8 @@ const commandInput = document.getElementById('command')        as HTMLInputEleme
 const shareButton   = document.getElementById('share-button')   as HTMLButtonElement;
 const inputElement = document.getElementById('input')          as HTMLTextAreaElement;
 const exampleSel   = document.getElementById('example-select') as HTMLSelectElement;
-const themeSel     = document.getElementById('theme-select')   as HTMLSelectElement;
+const themeButton  = document.getElementById('theme-button')   as HTMLButtonElement;
+const languageLink = document.getElementById('language-link')  as HTMLAnchorElement;
 
 function setStatus(msg: string, error = false): void {
   statusElement.textContent = msg;
@@ -119,7 +115,6 @@ function getStoredTheme(): Theme {
 }
 function applyTheme(theme: Theme): void {
   document.documentElement.dataset.theme = theme;
-  themeSel.value = theme;
   localStorage.setItem(THEME_KEY, theme);
   // Compartment.reconfigure returns a StateEffect — it has to be dispatched
   // onto the live EditorView for the swap to take effect. (`view` may not
@@ -184,7 +179,7 @@ function start(run: Run): void {
   const current = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
   worker = current;
   stopButton.disabled = false;
-  setStatus('выполняется…');
+  setStatus(t.running);
 
   let draw = (_events: GfxEvent[]): void => {};
 
@@ -215,25 +210,25 @@ function start(run: Run): void {
         }
         break;
       case 'paused':
-        finish(pauseStatus(r));
+        finish(t.paused(r.line, describeCalls(r.calls, t.moreCalls)));
         if (editor.state.doc.eq(doc)) showPause(run, r);
         break;
       case 'done':
-        finish(`выполнено за ${r.durationMs} мс${inputNote(r.inputExhausted)}`);
+        finish(t.done(r.durationMs) + inputNote(r.inputExhausted));
         break;
       case 'error': {
         // While typing, a run can fail on text that has since changed.
         if (r.line && r.col && editor.state.doc.eq(doc)) {
           markError(editor, { line: r.line, col: r.col, message: r.message });
         }
-        const where = r.line ? ` (стр. ${r.line}:${r.col})` : '';
-        finish(`ошибка: ${r.message}${where}${inputNote(r.inputExhausted)}`, true);
+        const where = r.line && r.col ? t.place(r.line, r.col) : '';
+        finish(t.failed(r.message) + where + inputNote(r.inputExhausted), true);
         break;
       }
     }
   };
   current.onerror = (): void => {
-    if (worker === current) finish('не удалось запустить интерпретатор, обновите страницу', true);
+    if (worker === current) finish(t.workerFailed, true);
   };
 
   const msg: WorkerIn = {
@@ -245,7 +240,7 @@ function start(run: Run): void {
   current.postMessage(msg);
 }
 
-const inputNote = (exhausted: boolean): string => exhausted ? ' — программе не хватило строк ввода' : '';
+const inputNote = (exhausted: boolean): string => exhausted ? t.inputExhausted : '';
 
 /** Stop the running program and any run waiting for typing to pause. */
 function cancelRun(): void {
@@ -259,23 +254,18 @@ function cancelRun(): void {
 
 // ---- debugger ----
 
-function pauseStatus(state: PausedState): string {
-  const calls = describeCalls(state.calls);
-  return `пауза перед строкой ${state.line}${calls ? ` в ${calls}` : ''}`;
-}
-
 function showPause(run: Run, state: PausedState): void {
   if (!view) return;
   pausedRun = run;
   markPausedLine(view, state.line);
-  runButton.textContent = '▶ Продолжить';
+  runButton.textContent = t.resume;
   stopButton.disabled = false;
   namesElement.replaceChildren(...state.names.flatMap(({ name, value, local }) => {
     const term = document.createElement('dt');
     term.textContent = name;
     if (!local && state.calls.length > 0) {
       term.classList.add('global');
-      term.title = 'общее имя';
+      term.title = t.globalName;
     }
     const definition = document.createElement('dd');
     definition.textContent = value;
@@ -288,7 +278,7 @@ function showPause(run: Run, state: PausedState): void {
 function leavePause(): void {
   if (!pausedRun) return;
   pausedRun = undefined;
-  runButton.textContent = '▶ Запустить';
+  runButton.textContent = t.run;
 }
 
 commandForm.addEventListener('submit', (e) => {
@@ -320,16 +310,19 @@ stopButton.addEventListener('click', () => {
   canvasHost.hidden = !hasGraphics;
   debugPanel.hidden = true;
   if (view) clearMark(view);
-  setStatus('остановлено');
+  setStatus(t.stopped);
 });
-inputElement.addEventListener('input', scheduleRun);
+inputElement.addEventListener('input', () => {
+  scheduleRun();
+  void updateLanguageLink();
+});
 
 // ---- CodeMirror editor ----
 
 let view: EditorView | undefined;
 view = new EditorView({
   state: EditorState.create({
-    doc: SAMPLE,
+    doc: t.sample,
     extensions: [
       lineNumbers(),
       foldGutter(),
@@ -340,7 +333,9 @@ view = new EditorView({
       editorMarks,
       editorTheme.of(makeEditorExtensions(getStoredTheme())),
       EditorView.updateListener.of((u) => {
-        if (u.docChanged) scheduleRun();
+        if (!u.docChanged) return;
+        scheduleRun();
+        void updateLanguageLink();
       }),
     ],
   }),
@@ -354,17 +349,17 @@ function replaceDocument(text: string): void {
 
 // ---- example selector ----
 
-interface ExampleEntry { name: string; title: string }
+interface ExampleEntry { name: string; title: Record<Lang, string> }
 
 async function populateExamples(): Promise<void> {
   try {
-    const r = await fetch('./examples/index.json');
+    const r = await fetch(`${root}examples/index.json`);
     if (!r.ok) return;
     const items = await r.json() as ExampleEntry[];
     for (const it of items) {
       const opt = document.createElement('option');
       opt.value = it.name;
-      opt.textContent = `${it.name} — ${it.title}`;
+      opt.textContent = `${it.name} — ${it.title[lang]}`;
       exampleSel.appendChild(opt);
     }
   } catch (e) {
@@ -376,19 +371,19 @@ exampleSel.addEventListener('change', async () => {
   const name = exampleSel.value;
   if (!name) return;
   try {
-    const r = await fetch(`./examples/${name}.rap`);
+    const r = await fetch(`${root}examples/${name}.rap`);
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const src = await r.text();
     replaceDocument(src);
   } catch (e) {
-    setStatus(`не удалось загрузить пример: ${(e as Error).message}`, true);
+    setStatus(t.exampleFailed((e as Error).message), true);
   }
 });
 
-// ---- theme selector ----
+// ---- theme button ----
 
-themeSel.addEventListener('change', () => {
-  applyTheme(themeSel.value === 'dark' ? 'dark' : 'light');
+themeButton.addEventListener('click', () => {
+  applyTheme(getStoredTheme() === 'dark' ? 'light' : 'dark');
 });
 
 // ---- shareable links ----
@@ -399,16 +394,28 @@ shareButton.addEventListener('click', async () => {
     const hash = await encodeShare({ program: view.state.doc.toString(), input: inputElement.value });
     window.history.replaceState(null, '', hash);
   } catch (e) {
-    setStatus(`не удалось создать ссылку: ${(e as Error).message}`, true);
+    setStatus(t.shareFailed((e as Error).message), true);
     return;
   }
   try {
     await navigator.clipboard.writeText(location.href);
-    setStatus('ссылка скопирована');
+    setStatus(t.shareCopied);
   } catch {
-    setStatus('ссылка — в адресной строке, скопируйте её оттуда');
+    setStatus(t.shareInAddressBar);
   }
 });
+
+/** Keep the link to the other language carrying the current program. It is kept
+ *  ready rather than built on click, so opening it in a new tab works too. */
+async function updateLanguageLink(): Promise<void> {
+  if (!view) return;
+  const doc = view.state.doc;
+  const input = inputElement.value;
+  const program = doc.toString();
+  // The untouched sample has its own version in each language.
+  const hash = program === t.sample && input === '' ? '' : await encodeShare({ program, input });
+  if (view.state.doc.eq(doc) && inputElement.value === input) languageLink.href = otherPlayground + hash;
+}
 
 /** Show and run the program in the address bar. Returns false if there is none. */
 async function openShared(): Promise<boolean> {
@@ -417,10 +424,11 @@ async function openShared(): Promise<boolean> {
     if (!shared) return false;
     inputElement.value = shared.input;
     replaceDocument(shared.program);
+    void updateLanguageLink(); // the input alone may have changed
     runNow();
   } catch {
     cancelRun();
-    setStatus('ссылка повреждена: программу из неё не открыть', true);
+    setStatus(t.shareDamaged, true);
   }
   return true;
 }

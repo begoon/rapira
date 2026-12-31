@@ -15,6 +15,7 @@
 import { watch, rmSync, mkdirSync, readdirSync, copyFileSync, readFileSync, writeFileSync, closeSync, openSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { buildDocs } from './docs-build.ts';
+import { EXAMPLE_TITLES_EN, PLAYGROUND_PATH, playgroundPage } from './playground-pages.ts';
 
 const OUTDIR = 'docs';
 const SNIPPETS_DIR = 'tests/snippets';
@@ -76,6 +77,13 @@ async function build(): Promise<boolean> {
     return false;
   }
 
+  // One bundled page, served in both languages.
+  const bundled = readFileSync(join(OUTDIR, 'index.html'), 'utf8');
+  for (const lang of ['ru', 'en'] as const) {
+    mkdirSync(join(OUTDIR, PLAYGROUND_PATH[lang]), { recursive: true });
+    writeFileSync(join(OUTDIR, PLAYGROUND_PATH[lang], 'index.html'), playgroundPage(bundled, lang));
+  }
+
   // Touch a .nojekyll marker so GitHub Pages serves files starting with `_`
   // verbatim and skips its Jekyll wrapper, regardless of how the user has
   // configured the Pages source.
@@ -86,11 +94,13 @@ async function build(): Promise<boolean> {
   const examplesOut = join(OUTDIR, 'examples');
   mkdirSync(examplesOut, { recursive: true });
   const snippets = readdirSync(SNIPPETS_DIR).filter((f) => f.endsWith('.rap')).sort();
-  const index: { name: string; title: string }[] = [];
+  const index: { name: string; title: { ru: string; en: string } }[] = [];
   for (const f of snippets) {
     copyFileSync(join(SNIPPETS_DIR, f), join(examplesOut, f));
     const src = readFileSync(join(SNIPPETS_DIR, f), 'utf8');
-    index.push({ name: basename(f, '.rap'), title: titleOf(src, f) });
+    const name = basename(f, '.rap');
+    const ru = titleOf(src, f);
+    index.push({ name, title: { ru, en: EXAMPLE_TITLES_EN[name] ?? ru } });
   }
   writeFileSync(join(examplesOut, 'index.json'), JSON.stringify(index, null, 2));
 

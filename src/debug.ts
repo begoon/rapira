@@ -38,10 +38,10 @@ export function debugCommand(session: DebugSession, text: string, firstLine: num
 }
 
 /** `ВНУТР ← ВНЕШ`, shortened for deep recursion; empty at top level. */
-export function describeCalls(calls: string[]): string {
+export function describeCalls(calls: string[], more = (n: number): string => `ещё ${n}`): string {
   const SHOWN = 4;
   const rest = calls.length - SHOWN;
-  return calls.slice(0, SHOWN).join(' ← ') + (rest > 0 ? ` ← … (ещё ${rest})` : '');
+  return calls.slice(0, SHOWN).join(' ← ') + (rest > 0 ? ` ← … (${more(rest)})` : '');
 }
 
 /** A value as it would be written in a program, so that "1" and 1 differ. */
