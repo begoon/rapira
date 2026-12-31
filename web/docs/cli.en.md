@@ -110,6 +110,8 @@ A terminal can't show a drawing. `--svg` saves it as an SVG file, which any brow
 npx rapira star.rap --svg star.svg
 ```
 
+If the program stops with an error, the file has what was drawn before it.
+
 ## Files
 
 Unlike the playground on this site, a program here can read and write files with `ОТКРЫТЬ`, `ЗАКРЫТЬ`, `ВЫВОД В ФАЙЛ` and `ВВОД ИЗ ФАЙЛА`, and delete them with `СТЕРЕТЬ`. File names are relative to the directory you run the command in. See the [reference](../../SPEC.md#file-io) for details.

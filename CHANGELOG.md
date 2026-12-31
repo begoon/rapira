@@ -4,6 +4,10 @@ What changed for people who use Rapira, on the command line (`npx rapira`) and a
 
 ## Unreleased
 
+### Fixed
+
+- `--svg` saves the drawing also when the program stops with an error, so you can see how far it got.
+
 ## 0.13.0 — 2026-12-31
 
 ### Changed

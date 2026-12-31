@@ -454,11 +454,13 @@ function runFile(file: string, args: Args): void {
     // Flush before exiting: process.exit() would skip a `finally` block.
     if (!flushFiles(host, source, path)) ok = false;
     if (stopped) throw stopped;
-    if (!ok) process.exit(1);
-    if (gfx && args.svgOut) {
+    // After an error, what was drawn helps to find it. An empty drawing would only
+    // replace a good one from an earlier run.
+    if (gfx && args.svgOut && (ok || gfx.events.length > 0)) {
         writeFileSync(args.svgOut, eventsToSvg(gfx.events));
         writeErr(`rapira: wrote ${gfx.events.length} graphics events to ${args.svgOut}\n`);
     }
+    if (!ok) process.exit(1);
 }
 
 function noopSink(): GraphicsSink {

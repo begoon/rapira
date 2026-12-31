@@ -40,6 +40,28 @@ describe('CLI', () => {
     }
   });
 
+  test('--svg keeps what was drawn before an error', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'rapira-svg-'));
+    const program = join(dir, 'p.rap'), svg = join(dir, 'p.svg');
+    try {
+      writeFileSync(program, 'ЛИН(1, 1, 5, 5);\n1 / 0 -> А;\nЛИН(9, 9, 5, 5);\n');
+      const r = runCli([program, '--svg', svg]);
+      expect(r.code).toBe(1);
+      expect(r.stderr).toContain('p.rap:2:');
+      expect(readFileSync(svg, 'utf8').match(/<line /g)).toHaveLength(1);
+
+      // Nothing drawn, or a syntax error: the earlier drawing stays.
+      for (const src of ['1 / 0 -> А;', 'ЛИН(1, 1, 5, 5); ВСЕ;']) {
+        writeFileSync(svg, 'earlier');
+        writeFileSync(program, src);
+        expect(runCli([program, '--svg', svg]).code).toBe(1);
+        expect(readFileSync(svg, 'utf8')).toBe('earlier');
+      }
+    } finally {
+      rmSync(dir, { recursive: true });
+    }
+  });
+
   test('reports parse error with file:line:col', () => {
     const r = runCli(['examples/__broken_for_test.rap']);
     // file doesn't exist → node throws an error
