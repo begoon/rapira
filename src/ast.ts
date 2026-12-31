@@ -97,6 +97,8 @@ export type Stmt =
   | { kind: 'Protect'; level: 'full' | 'ask' | null; names: ListedName[]; pos: Pos }
   /** ВКЛ and ВЫКЛ of ВЫВОД ('program') and ОТЛАДКУ ('debug') for one device. */
   | { kind: 'Redirect'; on: boolean; stream: OutputStream; device: OutputDevice; pos: Pos }
+  /** ВКЛ and ВЫКЛ of ВВОД ИЗ ФАЙЛА. */
+  | { kind: 'RedirectInput'; on: boolean; handle: string; pos: Pos }
   /** КАТАЛОГ [ВСЕХ] ИМЕН. */
   | { kind: 'Catalogue'; all: boolean; direction: OutputDirection; pos: Pos }
   /** ВКЛ and ВЫКЛ of ПРОКРУТКУ (names; null for all of them), СЛЕД and СЛЕД СТРОК. */

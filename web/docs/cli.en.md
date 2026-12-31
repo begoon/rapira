@@ -124,7 +124,7 @@ To put everything a program prints into a file, use `ВКЛ ВЫВОД В ФАЙ
 ? "ИТОГИ";
 ```
 
-The output still appears on the screen; `ВЫКЛ ВЫВОД НА ЭКРАН;` turns that off.
+The output still appears on the screen; `ВЫКЛ ВЫВОД НА ЭКРАН;` turns that off. In the same way, after `ВКЛ ВВОД ИЗ ФАЙЛА Ф;` every `ВВОД` reads its answers from the file instead of the keyboard.
 
 If you stop a program with Ctrl-C, whatever it has written to its files is saved.
 

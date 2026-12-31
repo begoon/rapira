@@ -320,6 +320,8 @@ export class Interpreter {
   private readonly outputs: Record<OutputStream, Set<'screen' | 'paper' | FileHandle>> = {
     program: new Set(['screen']), debug: new Set(['screen']),
   };
+  /** ВКЛ ВВОД: the file that ВВОД reads instead of the keyboard. */
+  private inputFile: FileHandle | null = null;
   /** For errors in tracing, which has no position of its own. */
   private current: Stmt | null = null;
 
@@ -478,9 +480,42 @@ export class Interpreter {
         print(this.filePrinter(file));
       } catch (e) {
         if (!(e instanceof FileError)) throw e;
-        for (const other of Object.values(this.outputs)) other.delete(file); // so says the manual
+        this.disconnect(file);
         throw new RuntimeError(msg.outputFileClosed(STREAM_NAMES[stream], file.name), pos);
       }
+    }
+  }
+
+  /** After a failure nothing goes to or from the file any more, so says the manual. */
+  private disconnect(file: FileHandle): void {
+    for (const devices of Object.values(this.outputs)) devices.delete(file);
+    if (this.inputFile === file) this.inputFile = null;
+  }
+
+  private redirectInput(s: Stmt & { kind: 'RedirectInput' }, env: Env): void {
+    const fs = this.requireFs(s.pos);
+    const file = this.fileNamed(s.handle, env);
+    if (s.on || this.inputFile !== file) { // a closed file can still be switched off
+      this.fileOp(s.on ? 'ВКЛ ВВОД' : 'ВЫКЛ ВВОД', s.pos, () => fs.tell(file)); // fails if it isn't open
+    }
+    if (s.on) this.inputFile = file;
+    else if (this.inputFile === file) this.inputFile = null;
+  }
+
+  /** The next line of the file that ВКЛ ВВОД has chosen. */
+  private readInputFile(file: FileHandle, pos: Pos): string {
+    const fs = this.requireFs(pos);
+    try {
+      fs.tell(file);
+    } catch {
+      this.disconnect(file);
+      throw new RuntimeError(msg.inputFileClosed(file.name), pos);
+    }
+    try {
+      return this.fileOp('ВВОД ИЗ ФАЙЛА', pos, () => fs.readLine(file)); // fails at the end
+    } catch (e) {
+      this.disconnect(file);
+      throw e;
     }
   }
 
@@ -619,6 +654,7 @@ export class Interpreter {
       case 'Empty': return;
       case 'Trace': return this.setTrace(s);
       case 'Protect': return this.setProtection(s, env);
+      case 'RedirectInput': return this.redirectInput(s, env);
       case 'Redirect': return this.redirect(s, env);
       case 'Catalogue': return this.printTo(s.direction, this.catalogue(s.all, env), env, s.pos);
       case 'Stop':
@@ -905,6 +941,7 @@ export class Interpreter {
         const handle = this.fileNamed(s.direction.handle, env);
         return this.fileOp('ВВОД ИЗ ФАЙЛА', s.pos, () => fs.readLine(handle)); // fails at the end
       }
+      if (this.inputFile) return this.readInputFile(this.inputFile, s.pos);
       if (this.inputPrompt && s.direction.kind === 'console') this.write(this.inputPrompt);
       return this.readLine();
     };

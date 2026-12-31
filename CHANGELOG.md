@@ -4,6 +4,10 @@ What changed for people who use Rapira, on the command line (`npx rapira`) and a
 
 ## Unreleased
 
+### Added
+
+- `ВКЛ ВВОД ИЗ ФАЙЛА Ф;` makes every `ВВОД` take its answers from a file instead of the keyboard, for a demonstration or a test of an interactive program. Files work on the command line, not in the playground.
+
 ## 0.14.0 — 2026-12-31
 
 ### Added

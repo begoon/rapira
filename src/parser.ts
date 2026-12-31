@@ -252,6 +252,11 @@ class Parser {
       if (device.kind === 'default') throw expected(wanted.device, this.peek());
       return { kind: 'Redirect', on, stream: mode === 'ВЫВОД' ? 'program' : 'debug', device, pos };
     }
+    if (this.match('IN')) {
+      this.eat('OF', same('ИЗ ФАЙЛА'));
+      this.match('FILE_GEN'); // optional ФАЙЛА
+      return { kind: 'RedirectInput', on, handle: this.normalizedIdent(wanted.fileName), pos };
+    }
     if (this.matchWord('СЛЕД')) {
       return { kind: 'Trace', on, what: this.matchWord('СТРОК') ? 'lines' : 'calls', names: null, pos };
     }

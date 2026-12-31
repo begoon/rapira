@@ -51,7 +51,7 @@ export const wanted = {
   symbol: (text: string) => say(`«${text}»`, `“${text}”`),
   procedureName: say('имя процедуры', 'a procedure name'),
   functionName: say('имя функции', 'a function name'),
-  mode: say('ВЫВОД, ОТЛАДКУ, СЛЕД, ПРОКРУТКУ или ЗАЩИТУ', 'ВЫВОД, ОТЛАДКУ, СЛЕД, ПРОКРУТКУ or ЗАЩИТУ'),
+  mode: say('ВЫВОД, ОТЛАДКУ, ВВОД, СЛЕД, ПРОКРУТКУ или ЗАЩИТУ', 'ВЫВОД, ОТЛАДКУ, ВВОД, СЛЕД, ПРОКРУТКУ or ЗАЩИТУ'),
   device: say('НА ЭКРАН, НА БУМАГУ или В ФАЙЛ', 'НА ЭКРАН, НА БУМАГУ or В ФАЙЛ'),
   listedName: say('имя', 'a name'),
   protection: say('ЗАЩИТУ после ЧАСТ', 'ЗАЩИТУ after ЧАСТ'),
@@ -319,6 +319,10 @@ export const msg = {
   outputFileClosed: (stream: 'ВЫВОД' | 'ОТЛАДКУ', name: string) => say(
     `${stream === 'ВЫВОД' ? 'Вывод' : 'Отладка'} идёт в файл «${name}», а он закрыт: перед ЗАКРЫТЬ нужно ВЫКЛ ${stream} В ФАЙЛ ${name}`,
     `${stream === 'ВЫВОД' ? 'The output goes' : 'Tracing messages go'} to the file “${name}”, which is closed: use ВЫКЛ ${stream} В ФАЙЛ ${name} before ЗАКРЫТЬ`,
+  ),
+  inputFileClosed: (name: string) => say(
+    `Ввод идёт из файла «${name}», а он закрыт: перед ЗАКРЫТЬ нужно ВЫКЛ ВВОД ИЗ ФАЙЛА ${name}`,
+    `The input comes from the file “${name}”, which is closed: use ВЫКЛ ВВОД ИЗ ФАЙЛА ${name} before ЗАКРЫТЬ`,
   ),
   fileNotOpen: (handle: string) => say(`файл «${handle}» не открыт`, `the file “${handle}” is not open`),
   badPosition: (n: number) => say(`номер литеры должен быть ≥ 1 (получено: ${n})`, `the character number must be ≥ 1 (got: ${n})`),

@@ -184,7 +184,7 @@ Real numbers from 10¹⁵ up that have a fraction, all real numbers from 10²¹ 
 ВЫВОД НА ЭКРАН: "ГОТОВО"; (* одна строка только на экран *)
 ```
 
-A direction in `ВЫВОД` or `КАТАЛОГ` applies to that statement alone. `ВКЛ ОТЛАДКУ` and `ВЫКЛ ОТЛАДКУ` do the same for the messages of `СЛЕД` and `ПРОКРУТКУ`. Input prompts, the questions of `ЧАСТ ЗАЩИТУ` and error messages always go to the screen. The file must be open; if it is closed while output goes to it, the next output is an error. The Agat allowed at most three files at a time, we set no limit. `ВКЛ ПРОТОКОЛ` (everything, with the dialogue itself) and `ВКЛ ВВОД` are not implemented.
+A direction in `ВЫВОД` or `КАТАЛОГ` applies to that statement alone. `ВКЛ ОТЛАДКУ` and `ВЫКЛ ОТЛАДКУ` do the same for the messages of `СЛЕД` and `ПРОКРУТКУ`. Input prompts, the questions of `ЧАСТ ЗАЩИТУ` and error messages always go to the screen. The file must be open; if it is closed while output goes to it, the next output is an error. The Agat allowed at most three files at a time, we set no limit. `ВКЛ ПРОТОКОЛ` (everything, with the dialogue itself) is not implemented.
 
 ### Input (§31)
 
@@ -195,6 +195,8 @@ A direction in `ВЫВОД` or `КАТАЛОГ` applies to that statement alone.
 - `ТЕКСТОВ` reads a whole line for each target, as text.
 - `ДАННЫХ` reads values written as in a program: numbers, texts in quotes, tuples and sets of these. Commas, spaces and line ends separate them, and a tuple or set may take several lines. The rest of the last line is dropped. A word without quotes is read as text (our addition). A mistake in the data is a run-time error; on the Agat the program asked again.
 - With neither word, a line is split at spaces, and each piece is a number if it looks like one, otherwise text. (In the manual this is the same as `ТЕКСТОВ`.)
+
+**Switching the input** (§35; programmer's manual, §5.8.2). After `ВКЛ ВВОД ИЗ ФАЙЛА Ф;` every `ВВОД` that doesn't name a file itself reads the open file `Ф`, from its current position, until `ВЫКЛ ВВОД ИЗ ФАЙЛА Ф;`. No prompt is printed. Reading past the end of the file, or after it is closed, is an error, and the input returns to the keyboard. The questions of `ЧАСТ ЗАЩИТУ`, `КЛАВ` and `НАЖАТО` always use the keyboard.
 
 ### Routine call
 
@@ -545,7 +547,7 @@ Reading a name that has no value gives `.пусто` (§2.4), so a misspelled na
 - File-state operators `ЗАПЕРЕТЬ`, `ОТПЕРЕТЬ`
 - `ВВОД ИЗ ДЗУ` and `ДЗУ` (disk storage; not modelled)
 - `НА БУМАГУ` printer direction (currently falls back to stdout)
-- `ВКЛ` and `ВЫКЛ` for `ВВОД`, `ПРОТОКОЛ` and `МЕНЮ` (switching the input, logging the dialogue), `КАТАЛОГ ФАЙЛОВ`, `ЗАПУСК`
+- `ВКЛ` and `ВЫКЛ` for `ПРОТОКОЛ` and `МЕНЮ` (logging the dialogue), `КАТАЛОГ ФАЙЛОВ`, `ЗАПУСК`
 - `РУЧКА`, `КНОПКА` (game paddles)
 - `АДРЧ`, `АДРЗ`, `АДРВЫЗ` (memory and machine code)
 - `ОКСИМ`, `ЭКЦВ` (reading the screen back)
