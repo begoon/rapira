@@ -119,6 +119,8 @@ Anything in `cli/` runs in `npx rapira` from Node — no Bun-specific APIs. Don'
 
 The program runs in a worker thread, under Bun too: Node needs it for a bigger stack, and only a free main thread can receive Ctrl-C. The interpreter polls `Host.checkpoint` before each statement, and the CLI's throws `Stopped`, so files are saved before the process dies. A blocking read can't be interrupted that way, so use `ConsoleHost.waitForLine`, which saves files first.
 
+`КЛАВ` and `НАЖАТО` need the terminal in raw mode, where only the main thread can read it without blocking. `KEY_MODE` says who has it: the main thread sends keys through `keyPort`, and `waitForLine` takes the terminal back first. In raw mode Ctrl-C is a byte, which the main thread turns into SIGINT. `bun test` has no terminal, so try changes here by hand, in Node as well.
+
 ### Values are immutable, except owned tuples
 
 An assignment to `Т[И]` or `Т + <…> -> Т` changes the tuple in place when only that variable refers to it (`owned`, see `src/environment.ts`). `Env.get` gives up ownership; `Env.peek` doesn't, so use `peek` only when the value is let go before any other Rapira code runs. `tests/tuples.test.ts` has the aliasing cases.
@@ -190,7 +192,7 @@ These are listed in `SPEC.md`'s "Deferred from MVP" section. If you implement an
 - `ЗАПЕРЕТЬ`, `ОТПЕРЕТЬ` file ops (file locks)
 - `ВВОД ИЗ ДЗУ` (Soviet disk-storage hardware concept)
 - `НА БУМАГУ` printer direction (falls back to stdout)
-- `КЛАВ`, `НАЖАТО` — interactive keyboard from a worker is awkward
+- `КЛАВ`, `НАЖАТО` in the playground (they work in the CLI) — a run can't wait for the page; same reason as typed `ВВОД`
 - Hardware-bound built-ins (`АДРЧ`, `АДРЗ`, `АДРВЫЗ`, `РУЧКА`, `КНОПКА`, `ДЗУ`)
 - `ОКСИМ`, `ЭКЦВ` — read pixel/colour from a framebuffer we don't keep
 - `ВКЛ`/`ВЫКЛ`/`КАТАЛОГ`/`ЗАПУСК` — trace/shell ops with limited educational value here

@@ -16,7 +16,9 @@
 
 import { readSync as fsReadSync, readFileSync, writeFileSync, writeSync } from "node:fs";
 import { isatty } from "node:tty";
-import { Worker, isMainThread, workerData } from "node:worker_threads";
+import {
+    MessageChannel, Worker, isMainThread, parentPort, receiveMessageOnPort, workerData, type MessagePort,
+} from "node:worker_threads";
 
 import { unsetNames } from "../src/check.ts";
 import { debugCommand, describeCalls, literal, type DebugAction, type DebugSession } from "../src/debug.ts";
@@ -29,6 +31,7 @@ import type { Program } from "../src/ast.ts";
 import { parse, parseSource } from "../src/parser.ts";
 import { version } from "../package.json";
 import { NodeFileSystem } from "./fs.ts";
+import { splitKeys } from "./keys.ts";
 import { STRINGS } from "./strings.ts";
 import { eventsToSvg } from "./svg.ts";
 
@@ -38,8 +41,12 @@ import { eventsToSvg } from "./svg.ts";
 
 const INTERRUPTED = 0; // set by the main thread
 const READING = 1;     // set by the worker while it waits for input
+const KEY_MODE = 2;    // set by the main thread while it reads the terminal key by key
+const KEYS_SENT = 3;   // counts what the main thread has sent, to wake КЛАВ
 const control: Int32Array<SharedArrayBuffer> =
-    isMainThread ? new Int32Array(new SharedArrayBuffer(8)) : workerData;
+    isMainThread ? new Int32Array(new SharedArrayBuffer(16)) : workerData.control;
+/** Where the worker receives keys: strings as the terminal sent them, null at the end. */
+const keyPort: MessagePort | undefined = isMainThread ? undefined : workerData.keyPort;
 
 /** Thrown to abandon the program, saving its files on the way out. */
 class Stopped {
@@ -240,13 +247,67 @@ class ConsoleHost implements Host {
 
     /** A thread blocked in a read can't be asked to save anything, so save first. */
     waitForLine(): string | null {
+        this.setKeyMode(false);
+        return this.blockingRead(readLineSync);
+    }
+
+    private blockingRead<T>(read: () => T): T {
         this.saveFiles();
         Atomics.store(control, READING, 1);
         this.stopIfInterrupted();
         try {
-            return readLineSync();
+            return read();
         } finally {
             Atomics.store(control, READING, 0);
+        }
+    }
+
+    // ---- Single keys ----
+    // Only the main thread can read a terminal without blocking, so in key mode it
+    // does, and sends the keys here. Line input takes the terminal back.
+
+    private keys: string[] = [];
+    private keysSeen = 0;
+    private keysEnded = false;
+
+    readKey(wait: boolean): string | null {
+        if (!isatty(0)) return this.blockingRead(readCharacterSync);
+        this.setKeyMode(true);
+        if (wait) this.saveFiles();
+        while (true) {
+            this.stopIfInterrupted();
+            const sent = Atomics.load(control, KEYS_SENT);
+            if (sent !== this.keysSeen) {
+                this.keysSeen = sent;
+                this.receiveKeys();
+            }
+            if (!wait) {
+                // The latest key, or a held one would go on acting after its release.
+                const key = this.keys.pop() ?? "";
+                this.keys = [];
+                return key;
+            }
+            if (this.keys.length > 0) return this.keys.shift()!;
+            if (this.keysEnded) return null;
+            Atomics.wait(control, KEYS_SENT, sent);
+        }
+    }
+
+    private receiveKeys(): void {
+        for (let m = receiveMessageOnPort(keyPort!); m; m = receiveMessageOnPort(keyPort!)) {
+            if (m.message === null) this.keysEnded = true;
+            else this.keys.push(...splitKeys(m.message as string));
+        }
+    }
+
+    private setKeyMode(on: boolean): void {
+        const wanted = on ? 1 : 0;
+        if (Atomics.load(control, KEY_MODE) === wanted) return;
+        parentPort!.postMessage(on);
+        Atomics.wait(control, KEY_MODE, 1 - wanted);
+        if (!on) {
+            this.receiveKeys();
+            this.keys = []; // pressed before the question was asked
         }
     }
 
@@ -255,6 +316,19 @@ class ConsoleHost implements Host {
             this.fs.saveAll();
         } catch {
             // Still unsaved, so closing the file tries again and reports it.
+        }
+    }
+}
+
+/** Read one byte of stdin, waiting for it. False at the end of input. */
+function readByteSync(into: Uint8Array, at: number): boolean {
+    while (true) {
+        try {
+            return fsReadSync(0, into, at, 1, null) > 0;
+        } catch (e) {
+            // Node leaves a terminal non-blocking once it has read keys from it.
+            if ((e as NodeJS.ErrnoException).code !== "EAGAIN") return false;
+            sleepSync(10);
         }
     }
 }
@@ -273,13 +347,7 @@ function readLineSync(): string | null {
     const buf = new Uint8Array(1);
     let gotAny = false;
     while (true) {
-        let n = 0;
-        try {
-            n = fsReadSync(0, buf, 0, 1, null);
-        } catch {
-            n = 0;
-        }
-        if (n === 0) return gotAny ? Buffer.from(chunks).toString("utf8") : null;
+        if (!readByteSync(buf, 0)) return gotAny ? Buffer.from(chunks).toString("utf8") : null;
         gotAny = true;
         const b = buf[0]!;
         if (b === 0x0a) break; // \n
@@ -287,6 +355,18 @@ function readLineSync(): string | null {
         chunks.push(b);
     }
     return Buffer.from(chunks).toString("utf8");
+}
+
+/** One character of piped input, or null at its end. */
+function readCharacterSync(): string | null {
+    const bytes = Buffer.alloc(4);
+    for (let length = 0, size = 1; length < size; length++) {
+        if (!readByteSync(bytes, length)) return null;
+        const first = bytes[0]!;
+        if (length === 0) size = first >= 0xf0 ? 4 : first >= 0xe0 ? 3 : first >= 0xc0 ? 2 : 1;
+        if (length + 1 === size) return bytes.toString("utf8", 0, size);
+    }
+    return null;
 }
 
 // ---- Pretty error reporting ----
@@ -506,10 +586,50 @@ function main(): void {
 /** How long a program may take to notice that it was interrupted. */
 const STOP_DEADLINE_MS = 2000;
 
+/** Read the terminal key by key, or give it back to the worker's line input. */
+function setTerminalKeyMode(on: boolean): void {
+    if (Atomics.load(control, KEY_MODE) === (on ? 1 : 0)) return;
+    process.stdin.setRawMode(on);
+    if (on) process.stdin.resume();
+    else process.stdin.pause();
+    Atomics.store(control, KEY_MODE, on ? 1 : 0);
+    Atomics.notify(control, KEY_MODE);
+}
+
+/** Send the worker keys when it asks for them. */
+function handleKeys(worker: Worker, port: MessagePort): void {
+    const send = (sent: string | null): void => {
+        port.postMessage(sent);
+        wakeKeyReader();
+    };
+    let listening = false;
+    worker.on("message", (on: boolean) => {
+        if (!listening) {
+            listening = true;
+            process.stdin.setEncoding("utf8");
+            process.stdin.on("data", (data) => {
+                const sent = String(data);
+                // In this mode Ctrl-C is a key like any other, not a signal.
+                if (sent.includes("\x03")) process.emit("SIGINT", "SIGINT");
+                else send(sent);
+            });
+            process.stdin.on("end", () => send(null));
+            process.stdin.on("error", () => send(null));
+        }
+        setTerminalKeyMode(on);
+    });
+}
+
+function wakeKeyReader(): void {
+    Atomics.add(control, KEYS_SENT, 1);
+    Atomics.notify(control, KEYS_SENT);
+}
+
 /** Have Ctrl-C and the like let the program save its files before we die of the signal. */
 function handleSignals(worker: Worker): void {
     let received: NodeJS.Signals | undefined;
     const dieOf = (signal: NodeJS.Signals): void => {
+        setTerminalKeyMode(false);
         process.removeAllListeners(signal);
         process.kill(process.pid, signal);
     };
@@ -521,6 +641,7 @@ function handleSignals(worker: Worker): void {
             if (Atomics.load(control, READING)) return dieOf(signal);
             Atomics.store(control, INTERRUPTED, 1);
             Atomics.notify(control, INTERRUPTED);
+            wakeKeyReader();
             setTimeout(() => {
                 writeErr(`rapira: ${t.notStopped}\n`);
                 dieOf(signal);
@@ -528,21 +649,26 @@ function handleSignals(worker: Worker): void {
         });
     }
     worker.on("exit", (code) => {
+        setTerminalKeyMode(false);
         if (received) dieOf(received);
         else process.exit(code);
     });
 }
 
 if (isMainThread) {
+    const { port1, port2 } = new MessageChannel();
     const worker = new Worker(new URL(import.meta.url), {
         argv: process.argv.slice(2),
-        workerData: control,
+        workerData: { control, keyPort: port2 },
+        transferList: [port2],
         resourceLimits: { stackSizeMb: STACK_SIZE_MB },
     });
     worker.on("error", (e) => {
+        setTerminalKeyMode(false);
         writeErr(`rapira: ${e instanceof Error ? e.message : String(e)}\n`);
         process.exit(1);
     });
+    handleKeys(worker, port1);
     handleSignals(worker);
 } else {
     main();

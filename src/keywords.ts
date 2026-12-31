@@ -72,7 +72,7 @@ export function isReservedWord(text: string): boolean {
  *  They stay ordinary names, but using one says what is wrong. */
 export const UNSUPPORTED: ReadonlySet<string> = new Set([
   'ВКЛ', 'ВЫКЛ', 'КАТАЛОГ', 'ЗАПУСК', 'ЗАПЕРЕТЬ', 'ОТПЕРЕТЬ', 'МОДУЛЬ', 'СТАРТ', 'ФИНИШ',
-  'КЛАВ', 'НАЖАТО', 'РУЧКА', 'КНОПКА', 'ОКСИМ', 'ЭКЦВ', 'АДРЧ', 'АДРЗ', 'АДРВЫЗ',
+  'РУЧКА', 'КНОПКА', 'ОКСИМ', 'ЭКЦВ', 'АДРЧ', 'АДРЗ', 'АДРВЫЗ',
   'ДЗУ', 'РЖМ', 'СИМРИС', 'ТКС',
 ]);
 

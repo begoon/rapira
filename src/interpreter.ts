@@ -28,6 +28,9 @@ export interface Host {
   writeln(): void;
   /** Read one line of input (without the trailing newline); null at end of input. */
   readLine(): string | null;
+  /** The next key pressed, as one symbol; null at end of input. With `wait` false, returns
+   *  at once, with '' if there was none. Omit where single keys can't be read. */
+  readKey?(wait: boolean): string | null;
   /** Graphics sink; defaults to a no-op for hosts without graphics. */
   gfx?: GraphicsSink;
   /** File system; omit to disable file I/O (web playground). */
@@ -53,6 +56,9 @@ export class BufferedHost implements Host {
   write(s: string): void { this.out += s; }
   writeln(): void { this.out += '\n'; }
   readLine(): string | null { return this.inputLines.shift() ?? null; }
+  /** Keys for КЛАВ and НАЖАТО; '' stands for a moment when none is pressed. */
+  keys: string[] = [];
+  readKey(): string | null { return this.keys.shift() ?? null; }
   pause(ms: number): void { this.pauses.push(ms); }
 }
 
@@ -328,6 +334,17 @@ export class Interpreter {
       });
       return EMPTY;
     });
+
+    // КЛАВ() — wait for a key; НАЖАТО() — the key pressed, or empty text (spec §Appendix 3)
+    const readKey = (name: string, wait: boolean): string | null => {
+      if (!host.readKey) throw new RuntimeError(msg.unsupported(name));
+      return host.readKey(wait);
+    };
+    define('КЛАВ', 0, () => {
+      const key = readKey('КЛАВ', true);
+      return key === null ? EMPTY : rText(key); // like ВВОД at end of input
+    });
+    define('НАЖАТО', 0, () => rText(readKey('НАЖАТО', false) ?? ''));
 
     // ПРИГЛ(Л) — set the input prompt printed before each console ВВОД
     define('ПРИГЛ', 1, ([s]) => {
@@ -877,7 +894,7 @@ export class Interpreter {
     try {
       return callee.fn(args);
     } catch (e) {
-      if (isStackOverflow(e)) throw e;
+      if (!(e instanceof Error) || isStackOverflow(e)) throw e; // not an Error: the host is stopping us
       if (e instanceof RapiraError) throw new RuntimeError(e.text, e.pos ?? pos);
       if (e instanceof RangeError) throw new RuntimeError(msg.badArgument(callee.name), pos);
       throw new RuntimeError(msg.within(callee.name, errorText(e)), pos);

@@ -83,6 +83,25 @@ echo '? 2 ** 100;' | npx rapira -
 
 Standard input is then taken up by the program, so its `ВВОД` finds no data.
 
+### Single keys
+
+`КЛАВ()` waits for a key and returns its symbol, without Enter. `НАЖАТО()` doesn't wait: it returns the key pressed most recently since the last call, or empty text. That suits games, where things move while nobody is pressing anything:
+
+```text
+0 -> Х;
+ПОВТОР 100 ::
+  НАЖАТО() -> К;
+  ЕСЛИ К = "→" ТО Х + 1 -> Х ВСЕ;
+  ЕСЛИ К = "←" ТО Х - 1 -> Х ВСЕ;
+  ? Х;
+  ПАУЗА(1)
+ВСЕ;
+```
+
+Arrow keys give `↑`, `↓`, `←` and `→`. Enter gives the symbol with code 10, so check it with `КОД(К) = 10`. Keys without a symbol, such as F1, are ignored. The keys don't appear on the screen, and Ctrl-C stops the program as usual.
+
+If input comes from a file, both functions read its next character.
+
 ## Drawings
 
 A terminal can't show a drawing. `--svg` saves it as an SVG file, which any browser can open:

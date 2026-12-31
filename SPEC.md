@@ -291,6 +291,8 @@ I/O & system:
 | `ПАУЗА(N)`       | sleep N/10 seconds (CLI and web worker: `Atomics.wait`; tests: recorded, no-op) |
 | `ЗВОН()`         | bell (`beep` GfxEvent)                               |
 | `ЗВУК(N1, N2)`   | tone (`tone` GfxEvent; N1 = duration in 1/10 sec, N2 = freq Hz, 0 = a rest) |
+| `КЛАВ()`         | waits for a key and returns its symbol (CLI only)       |
+| `НАЖАТО()`       | the symbol of the key pressed, or `""`; doesn't wait (CLI only) |
 | `ПРИГЛ(Л)`       | sets the prompt text printed before each console `ВВОД` |
 
 Graphics (emit events to host `GraphicsSink` — see *Graphics architecture* below):
@@ -451,7 +453,6 @@ Reading a name that has no value gives `.пусто` (§2.4), so a misspelled na
 - `ВВОД ИЗ ДЗУ` and `ДЗУ` (disk storage; not modelled)
 - `НА БУМАГУ` printer direction (currently falls back to stdout)
 - `ВКЛ` and `ВЫКЛ` (tracing, logging, protection of names), `КАТАЛОГ`, `ЗАПУСК`
-- `КЛАВ`, `НАЖАТО` (single key presses)
 - `РУЧКА`, `КНОПКА` (game paddles)
 - `АДРЧ`, `АДРЗ`, `АДРВЫЗ` (memory and machine code)
 - `ОКСИМ`, `ЭКЦВ` (reading the screen back)
