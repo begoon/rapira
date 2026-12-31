@@ -13,7 +13,7 @@ import { bracketMatching, foldGutter } from '@codemirror/language';
 
 import { rapira, type RapiraTheme } from './lib/rapira-mode.ts';
 import { describeCalls } from '../src/debug.ts';
-import { clearMark, editorMarks, markError, markPausedLine } from './lib/editor-marks.ts';
+import { clearMark, editorMarks, markError, markPausedLine, markWarnings } from './lib/editor-marks.ts';
 import { decodeShare, encodeShare } from './lib/share.ts';
 import { inputLines, type PausedState } from './lib/playground-host.ts';
 import { startRendering } from './lib/renderer.ts';
@@ -183,6 +183,7 @@ function start(run: Run): void {
   stopButton.disabled = false;
   setStatus(t.running);
 
+  let warning = '';
   let draw = (_events: GfxEvent[]): void => {};
 
   const finish = (status: string, error = false): void => {
@@ -201,8 +202,15 @@ function start(run: Run): void {
         textOutElement.textContent = '';
         hasGraphics = false;
         clearMark(editor);
+        markWarnings(editor, []);
         draw = startRendering(canvas);
         break;
+      case 'warnings': {
+        if (editor.state.doc.eq(doc)) markWarnings(editor, r.warnings);
+        const first = r.warnings[0];
+        if (first) warning = t.warning(first.message) + t.place(first.line, first.col);
+        break;
+      }
       case 'progress':
         textOutElement.append(r.output);
         if (r.gfx.length > 0) {
@@ -216,7 +224,7 @@ function start(run: Run): void {
         if (editor.state.doc.eq(doc)) showPause(run, r);
         break;
       case 'done':
-        finish(t.done(r.durationMs) + inputNote(r.inputExhausted));
+        finish(t.done(r.durationMs) + inputNote(r.inputExhausted) + warning);
         break;
       case 'error': {
         // While typing, a run can fail on text that has since changed.

@@ -102,6 +102,8 @@ body {
   background: color-mix(in srgb, var(--error) 18%, transparent);
 }
 
+.cm-warning-mark { text-decoration: underline wavy var(--accent); text-underline-offset: 3px; }
+
 .output-pane { display: grid; grid-template-rows: minmax(0, 1fr) auto auto; flex: 1; min-height: 0; }
 .text-output {
   white-space: pre;
@@ -124,4 +126,20 @@ body {
   display: block;
   image-rendering: pixelated;
   background: var(--canvas-bg);
+}
+
+/* Phones: one column that scrolls, with the start of the output in sight. */
+@media (max-width: 700px) {
+  html, body, #app { height: auto; min-height: 100%; }
+  .layout { display: block; height: auto; }
+  .header { gap: 8px 12px; }
+  .header .status { flex-basis: 100%; order: 1; }
+  .editor-pane { height: 50vh; height: 50dvh; min-height: 260px; }
+  .pane + .pane { border-top: 1px solid var(--border); }
+  .output-pane { display: block; }
+  .text-output { min-height: 64px; max-height: 60vh; }
+  .text-input { height: 60px; }
+  .header select, .header button { padding: 7px 10px; }
+  /* iOS zooms the page in on focus when the text is smaller than this. */
+  .editor-pane .cm-editor, .text-input, .command-form input, .header select { font-size: 16px; }
 }

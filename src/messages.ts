@@ -143,6 +143,16 @@ export const msg = {
     got(say('# ожидает текст / кортеж / множество', '# expects a text, tuple or set'), v),
   conditionNotLogical: (v: RValue) =>
     got(say('Условие должно быть логическим', 'A condition must be a logical value'), v),
+  noValue: (name: string) => say(`У имени «${name}» нет значения`, `“${name}” has no value`),
+  /** `similar` is a name the program does set; `twin` if it even looks the same. */
+  neverSet: (name: string, similar: string | null, twin: boolean) => {
+    const [ru, en] = similar === null ? ['', '']
+      : twin ? [`; «${similar}» выглядит так же, но набрано другими буквами: русскими или латинскими`,
+                `; “${similar}” looks the same but is typed in other letters, Russian or Latin`]
+      : [`; возможно, это «${similar}»`, `; did you mean “${similar}”?`];
+    return say(`имя «${name}» нигде не получает значения${ru}`, `“${name}” is never given a value${en}`);
+  },
+  warning: say('предупреждение', 'warning'),
   divisionByZero: say('Деление на 0', 'Division by 0'),
   powerTooLarge: say('Слишком большой результат возведения в степень', 'The result of the power is too large'),
   needsNumbers: (a: RValue, b: RValue) =>

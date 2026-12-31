@@ -24,6 +24,8 @@ export interface FileSystem {
   closeAll(): void;
   /** Delete the file `path`. Fails if it doesn't exist or is open. */
   erase(path: string): void;
+  /** Save what was written so far, keeping every handle open. */
+  saveAll(): void;
   /** Write text to the open file under `handle`: at the end, or over the
    *  existing text at the cursor once `seek` has been called. */
   writeText(handle: string, s: string): void;
@@ -81,6 +83,14 @@ export abstract class BufferedFileSystem implements FileSystem {
     if (!h) return;
     if (h.dirty) this.save(h.path, h.contents);
     this.handles.delete(handle);
+  }
+
+  saveAll(): void {
+    for (const h of this.handles.values()) {
+      if (!h.dirty) continue;
+      this.save(h.path, h.contents);
+      h.dirty = false;
+    }
   }
 
   erase(path: string): void {

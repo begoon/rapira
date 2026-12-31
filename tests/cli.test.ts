@@ -1,5 +1,5 @@
 import { describe, test, expect, beforeAll, afterAll } from 'bun:test';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { readFileSync, existsSync, unlinkSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -156,5 +156,54 @@ describe('bundled CLI under Node', () => {
   test('СТОП does not take piped data for commands', () => {
     const r = node([program('stop.rap', 'СТОП; ВВОД: А; ? А;')], '7\n');
     expect(r.stdout).toBe('СТОП\n7\n');
+  });
+
+  describe('files survive', () => {
+    const WRITE = 'ОТКРЫТЬ "FILE" КАК Ф; ВЫВОД В ФАЙЛ Ф: "важно"; ? "готово";\n';
+
+    async function interrupt(name: string, rest: string, signal: NodeJS.Signals, times = 1): Promise<{ saved: string; signal: string | null; ms: number }> {
+      const file = program(`${name}.txt`, '');
+      const path = program(`${name}.rap`, WRITE.replace('FILE', file) + rest);
+      const child = spawn('node', [bundle, path], { stdio: ['pipe', 'pipe', 'inherit'] });
+      const exited = new Promise<string | null>((resolve) => child.on('exit', (_code, by) => resolve(by)));
+      await new Promise((resolve) => child.stdout.once('data', resolve));
+      await new Promise((resolve) => setTimeout(resolve, 150)); // get to the loop, read or pause
+      const t0 = performance.now();
+      for (let i = 0; i < times; i++) child.kill(signal);
+      const by = await exited;
+      return { saved: readFileSync(file, 'utf8'), signal: by, ms: performance.now() - t0 };
+    }
+
+    for (const [name, rest] of [
+      ['loop', 'ПОКА 1 = 1 :: 1 -> Х ВСЕ;'],
+      ['empty-loop', 'ПОКА 1 = 1 :: ВСЕ;'],
+      ['pause', 'ПАУЗА(600);'],
+      ['input', 'ВВОД: Х;'],
+    ] as const) {
+      test(`Ctrl-C during: ${rest}`, async () => {
+        const r = await interrupt(name, rest, 'SIGINT', 2); // npx passes on a second one
+        expect(r).toMatchObject({ saved: 'важно\n', signal: 'SIGINT' });
+        expect(r.ms).toBeLessThan(1500);
+      });
+    }
+
+    test('being terminated', async () => {
+      expect(await interrupt('term', 'ПАУЗА(600);', 'SIGTERM')).toMatchObject({ saved: 'важно\n', signal: 'SIGTERM' });
+    });
+
+    test('the reader of the output going away', () => {
+      const file = program('pipe.txt', '');
+      const path = program('pipe.rap', WRITE.replace('FILE', file) + 'ПОКА 1 = 1 :: ? "ещё" ВСЕ;');
+      spawnSync('sh', ['-c', `node "${bundle}" "${path}" | head -1`], { timeout: 4000 });
+      expect(readFileSync(file, 'utf8')).toBe('важно\n');
+    });
+  });
+
+  test('warns about a misspelled name, and still runs the program', () => {
+    const path = program('typo.rap', '1 -> СУММА;\n? СУМА;');
+    const r = node([path]);
+    expect(r.stdout).toBe('.пусто\n');
+    expect(r.stderr).toBe(`${path}:2:3: предупреждение: имя «СУМА» нигде не получает значения; возможно, это «СУММА»\n`);
+    expect(r.status).toBe(0);
   });
 });

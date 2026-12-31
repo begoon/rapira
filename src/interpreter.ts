@@ -36,6 +36,8 @@ export interface Host {
   /** Called when the program pauses (СТОП, or after ШАГ). Hosts without it have no
    *  debugger: СТОП only prints itself. May throw to abandon the run. */
   debug?(session: DebugSession): DebugAction;
+  /** Called before every statement and pass of a loop. May throw to abandon the run. */
+  checkpoint?(): void;
   /** Source of ДСЧ, in [0; 1). Defaults to Math.random. */
   random?(): number;
 }
@@ -182,14 +184,56 @@ function readPlace(place: Place, env: Env): RValue {
 function writePlace(place: Place, value: RValue, env: Env): void {
   const { name, steps } = place;
   const enclosing: RValue[] = [];
-  let cur = env.get(name);
+  let cur = env.peek(name);
   steps.forEach((step, i) => {
     enclosing.push(cur);
     if (i < steps.length - 1) cur = readStep(cur, step);
   });
   let next = value;
-  for (let i = steps.length - 1; i >= 0; i--) next = writeStep(enclosing[i]!, steps[i]!, next);
-  env.set(name, next);
+  for (let i = steps.length - 1; i >= 0; i--) {
+    const obj = enclosing[i]!, step = steps[i]!;
+    if (i === 0 && step.kind === 'index' && obj.kind === 'tuple' && obj.owned) {
+      indexValue(obj, step.index, step.pos); // checks the index
+      obj.items[Number((step.index as RValue & { kind: 'int' }).value) - 1] = next;
+      return;
+    }
+    next = writeStep(obj, step, next);
+  }
+  const root = enclosing[0];
+  if (root?.kind === 'tuple' && next.kind === 'tuple') env.setOwned(name, next);
+  else env.set(name, next);
+}
+
+/** Whether evaluating `e` can run a routine, which could change any variable. */
+const callsWithin = new WeakMap<Expr, boolean>();
+function hasCall(e: Expr | null): boolean {
+  if (!e || e.kind === 'Name' || e.kind === 'IntLit') return false;
+  let known = callsWithin.get(e);
+  if (known === undefined) {
+    known = findCall(e);
+    callsWithin.set(e, known);
+  }
+  return known;
+}
+
+function findCall(e: Expr): boolean {
+  switch (e.kind) {
+    case 'Call': return true;
+    case 'TupleLit': case 'SetLit': return e.items.some(hasCall);
+    case 'RecordLit': return e.fields.some((f) => hasCall(f.value));
+    case 'Index': return hasCall(e.obj) || hasCall(e.index);
+    case 'Slice': return hasCall(e.obj) || hasCall(e.from) || hasCall(e.to);
+    case 'Field': return hasCall(e.obj);
+    case 'UnOp':  return hasCall(e.operand);
+    case 'BinOp': return hasCall(e.left) || hasCall(e.right);
+    default: return false;
+  }
+}
+
+/** An operation needs a value: name the variable that has none, not just its kind. */
+function requireValue(e: Expr, v: RValue): RValue {
+  if (v.kind === 'empty' && e.kind === 'Name') throw new RuntimeError(msg.noValue(e.segments.join("'")), e.pos);
+  return v;
 }
 
 // ---- Interpreter ----
@@ -292,6 +336,10 @@ export class Interpreter {
     });
   }
 
+  isBuiltIn(name: string): boolean {
+    return this.global.peek(name).kind === 'native';
+  }
+
   /** Make the next `run` pause before its first statement. */
   pauseAtStart(): void {
     this.stepping = true;
@@ -385,6 +433,7 @@ export class Interpreter {
   // -------- statements --------
 
   private evalStmt(s: Stmt, env: Env): void {
+    this.host.checkpoint?.();
     if (this.stepping) this.stepTo(s, env);
     switch (s.kind) {
       case 'Empty': return;
@@ -395,6 +444,7 @@ export class Interpreter {
       case 'Run':   return;                                  // ПУСК only means something at a pause
       case 'Exit':  throw EXIT;
       case 'Assign':
+        if (this.appendInPlace(s.target, s.value, env)) return;
         this.evalAssign(s.target, this.evalExpr(s.value, env), env);
         return;
       case 'ProcCall':
@@ -502,6 +552,7 @@ export class Interpreter {
 
   private evalLoop(header: LoopHeader, body: Stmt[], env: Env): void {
     const runBody = (): boolean => {
+      this.host.checkpoint?.();
       try {
         for (const st of body) this.evalStmt(st, env);
         return true;
@@ -657,6 +708,22 @@ export class Interpreter {
     };
   }
 
+  /** `Т + <…> -> Т` on tuples, without copying Т every time. */
+  private appendInPlace(target: LValue, value: Expr, env: Env): boolean {
+    if (target.kind !== 'Name' || target.segments.length !== 1) return false;
+    if (value.kind !== 'BinOp' || value.op !== 'add' || value.left.kind !== 'Name') return false;
+    const name = target.segments[0]!;
+    if (value.left.segments.length !== 1 || value.left.segments[0] !== name || hasCall(value.right)) return false;
+    if (env.peek(name).kind !== 'tuple') return false;
+
+    const right = requireValue(value.right, this.evalExpr(value.right, env));
+    const left = env.peek(name) as RValue & { kind: 'tuple' };
+    if (right.kind !== 'tuple') throw new RuntimeError(msg.operatorUndefined('+', left, right), value.pos);
+    if (left.owned) for (const x of right.items) left.items.push(x);
+    else env.setOwned(name, { kind: 'tuple', items: [...left.items, ...right.items] });
+    return true;
+  }
+
   private evalAssign(target: LValue, value: RValue, env: Env): void {
     writePlace(this.resolve(target, env), value, env);
   }
@@ -681,16 +748,19 @@ export class Interpreter {
           throw new RuntimeError(msg.compoundName(e.segments.join("'")), e.pos);
         }
         return env.get(e.segments[0]!);
-      case 'UnOp':  return this.evalUnary(e.op, this.evalExpr(e.operand, env), e.pos);
+      case 'UnOp':  return this.evalUnary(e.op, requireValue(e.operand, this.evalInside(e.operand, env)), e.pos);
       case 'BinOp': return this.evalBinary(e.op, e.left, e.right, env, e.pos);
-      case 'Index': return indexValue(this.evalExpr(e.obj, env), this.evalExpr(e.index, env), e.pos);
+      case 'Index': {
+        const obj = requireValue(e.obj, this.evalInside(e.obj, env, e.index));
+        return indexValue(obj, requireValue(e.index, this.evalExpr(e.index, env)), e.pos);
+      }
       case 'Slice': {
-        const obj = this.evalExpr(e.obj, env);
+        const obj = requireValue(e.obj, this.evalInside(e.obj, env, e.from, e.to));
         const { from, to } = this.evalBounds(e, env);
         return sliceValue(obj, from, to, e.pos);
       }
       case 'Field': {
-        const obj = this.evalExpr(e.obj, env);
+        const obj = requireValue(e.obj, this.evalExpr(e.obj, env));
         if (obj.kind !== 'record') {
           throw new RuntimeError(msg.fieldNeedsRecord(e.field, obj), e.pos);
         }
@@ -699,6 +769,13 @@ export class Interpreter {
       }
       case 'Call': return this.callExpr(e.callee, e.args, env, e.pos);
     }
+  }
+
+  /** Evaluate an operand only to look inside it. `next` and `last` will be evaluated
+   *  while its value is still held; see Env for why a call there matters. */
+  private evalInside(e: Expr, env: Env, next: Expr | null = null, last: Expr | null = null): RValue {
+    if (e.kind === 'Name' && e.segments.length === 1 && !hasCall(next) && !hasCall(last)) return env.peek(e.segments[0]!);
+    return this.evalExpr(e, env);
   }
 
   private evalUnary(op: 'neg' | 'not' | 'len', v: RValue, pos: Pos): RValue {
@@ -728,6 +805,10 @@ export class Interpreter {
     }
     const l = this.evalExpr(lE, env);
     const r = this.evalExpr(rE, env);
+    if ((l.kind === 'empty' || r.kind === 'empty') && op !== 'eq' && op !== 'neq' && op !== 'kind' && op !== 'in') {
+      requireValue(lE, l);
+      requireValue(rE, r);
+    }
     switch (op) {
       case 'eq':  return rLog( equals(l, r));
       case 'neq': return rLog(!equals(l, r));
@@ -860,6 +941,7 @@ export class Interpreter {
 
   /** ВЫХОД leaves the enclosing routine only; РЕЗ and out/inout write-back still happen. */
   private runRoutineBody(body: Stmt[], local: Env): void {
+    this.host.checkpoint?.();
     try {
       for (const s of body) this.evalStmt(s, local);
     } catch (e) {

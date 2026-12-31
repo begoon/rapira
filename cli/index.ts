@@ -16,16 +16,32 @@
 
 import { readSync as fsReadSync, readFileSync, writeFileSync, writeSync } from "node:fs";
 import { isatty } from "node:tty";
-import { Worker, isMainThread } from "node:worker_threads";
+import { Worker, isMainThread, workerData } from "node:worker_threads";
 
+import { unsetNames } from "../src/check.ts";
 import { debugCommand, describeCalls, literal, type DebugAction, type DebugSession } from "../src/debug.ts";
 import { LexError, ParseError, RapiraError } from "../src/errors.ts";
 import { BufferingSink, type GraphicsSink } from "../src/graphics.ts";
 import { Interpreter, type Host } from "../src/interpreter.ts";
+import { msg } from "../src/messages.ts";
 import { tokenize } from "../src/lexer.ts";
 import { parse } from "../src/parser.ts";
 import { NodeFileSystem } from "./fs.ts";
 import { eventsToSvg } from "./svg.ts";
+
+// ---- Stopping early ----
+// The program runs in a worker thread, which never gets back to its event loop,
+// so the main thread receives Ctrl-C and leaves a note here for it to find.
+
+const INTERRUPTED = 0; // set by the main thread
+const READING = 1;     // set by the worker while it waits for input
+const control: Int32Array<SharedArrayBuffer> =
+    isMainThread ? new Int32Array(new SharedArrayBuffer(8)) : workerData;
+
+/** Thrown to abandon the program, saving its files on the way out. */
+class Stopped {
+    constructor(readonly exitCode: number) {}
+}
 
 // ---- Synchronous output ----
 // In a worker thread process.stdout is relayed by the main thread, so a prompt
@@ -39,7 +55,7 @@ function writeFd(fd: number, s: string): void {
             done += writeSync(fd, bytes, done);
         } catch (e) {
             const code = (e as NodeJS.ErrnoException).code;
-            if (code === "EPIPE") process.exit(1); // reader has gone, e.g. `| head`
+            if (code === "EPIPE") throw new Stopped(1); // reader has gone, e.g. `| head`
             if (code !== "EAGAIN") throw e;
             sleepSync(1);
         }
@@ -138,7 +154,7 @@ class ConsoleHost implements Host {
 
         while (true) {
             writeErr("отладка> ");
-            const text = readLineSync();
+            const text = this.waitForLine();
             if (text === null) {
                 writeErr("\n");
                 return "run";
@@ -177,11 +193,45 @@ class ConsoleHost implements Host {
 
     readLine(): string | null {
         if (this.inputBuffer.length > 0) return this.inputBuffer.shift()!;
-        return readLineSync();
+        return this.waitForLine();
     }
 
     pause(ms: number): void {
-        if (ms > 0) sleepSync(ms);
+        if (ms <= 0) return;
+        this.saveFiles();
+        Atomics.wait(control, INTERRUPTED, 0, ms); // a sleep that Ctrl-C ends
+        this.checkpoints = 0; // look right after it
+    }
+
+    private checkpoints = 0;
+
+    /** Looks only every 16th time, as an atomic read per statement slows loops noticeably. */
+    checkpoint(): void {
+        if ((this.checkpoints++ & 15) === 0) this.stopIfInterrupted();
+    }
+
+    private stopIfInterrupted(): void {
+        if (Atomics.load(control, INTERRUPTED)) throw new Stopped(130);
+    }
+
+    /** A thread blocked in a read can't be asked to save anything, so save first. */
+    waitForLine(): string | null {
+        this.saveFiles();
+        Atomics.store(control, READING, 1);
+        this.stopIfInterrupted();
+        try {
+            return readLineSync();
+        } finally {
+            Atomics.store(control, READING, 0);
+        }
+    }
+
+    private saveFiles(): void {
+        try {
+            this.fs.saveAll();
+        } catch {
+            // Still unsaved, so closing the file tries again and reports it.
+        }
     }
 }
 
@@ -264,14 +314,21 @@ function runFile(path: string, args: Args): void {
     host.source = source;
     if (args.debug) interp.pauseAtStart();
     let ok = true;
+    let stopped: Stopped | undefined;
     try {
-        interp.run(parse(tokenize(source)));
+        const program = parse(tokenize(source));
+        for (const { text, pos } of unsetNames(program, (name) => interp.isBuiltIn(name))) {
+            writeErr(`${path}:${pos.line}:${pos.col}: ${msg.warning.ru}: ${text.ru}\n`);
+        }
+        interp.run(program);
     } catch (e) {
-        reportError(e, source, path);
+        if (e instanceof Stopped) stopped = e;
+        else reportError(e, source, path);
         ok = false;
     }
     // Flush before exiting: process.exit() would skip a `finally` block.
     if (!flushFiles(host, source, path)) ok = false;
+    if (stopped) throw stopped;
     if (!ok) process.exit(1);
     if (gfx && args.svgOut) {
         writeFileSync(args.svgOut, eventsToSvg(gfx.events));
@@ -314,12 +371,16 @@ function runRepl(args: Args): void {
         try {
             interp.run(parse(tokenize("\n".repeat(linesBefore) + src)));
         } catch (e) {
+            if (e instanceof Stopped) {
+                flushFiles(host, session, "<repl>");
+                throw e;
+            }
             reportError(e, session, "<repl>");
         }
     };
 
     while (true) {
-        const line = readLineSync();
+        const line = host.waitForLine();
 
         // True EOF (Ctrl-D / closed pipe): flush any pending buffer, then quit.
         if (line === null) {
@@ -386,22 +447,57 @@ function classifyInput(src: string): "complete" | "incomplete" | "error" {
 const STACK_SIZE_MB = 64;
 
 function main(): void {
-    const args = parseArgs(process.argv.slice(2));
-    if (args.file) runFile(args.file, args);
-    else runRepl(args);
+    try {
+        const args = parseArgs(process.argv.slice(2));
+        if (args.file) runFile(args.file, args);
+        else runRepl(args);
+    } catch (e) {
+        if (!(e instanceof Stopped)) throw e;
+        process.exit(e.exitCode);
+    }
 }
 
-// Bun's own stack is several times larger, and it ignores stackSizeMb.
-if (isMainThread && !process.versions.bun) {
+/** How long a program may take to notice that it was interrupted. */
+const STOP_DEADLINE_MS = 2000;
+
+/** Have Ctrl-C and the like let the program save its files before we die of the signal. */
+function handleSignals(worker: Worker): void {
+    let received: NodeJS.Signals | undefined;
+    const dieOf = (signal: NodeJS.Signals): void => {
+        process.removeAllListeners(signal);
+        process.kill(process.pid, signal);
+    };
+    for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
+        process.on(signal, () => {
+            // One Ctrl-C can arrive twice: from the terminal and passed on by npx.
+            if (received) return;
+            received = signal;
+            if (Atomics.load(control, READING)) return dieOf(signal);
+            Atomics.store(control, INTERRUPTED, 1);
+            Atomics.notify(control, INTERRUPTED);
+            setTimeout(() => {
+                writeErr("rapira: программа не остановилась вовремя, данные открытых файлов могли не сохраниться\n");
+                dieOf(signal);
+            }, STOP_DEADLINE_MS);
+        });
+    }
+    worker.on("exit", (code) => {
+        if (received) dieOf(received);
+        else process.exit(code);
+    });
+}
+
+if (isMainThread) {
     const worker = new Worker(new URL(import.meta.url), {
         argv: process.argv.slice(2),
+        workerData: control,
         resourceLimits: { stackSizeMb: STACK_SIZE_MB },
     });
     worker.on("error", (e) => {
         writeErr(`rapira: ${e instanceof Error ? e.message : String(e)}\n`);
         process.exit(1);
     });
-    worker.on("exit", (code) => process.exit(code));
+    handleSignals(worker);
 } else {
     main();
 }

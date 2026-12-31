@@ -8,6 +8,12 @@ import { EMPTY, type RValue } from './values.ts';
  *
  * Procedures and functions are not nestable (§3), so the scope chain is
  * at most two deep in practice: a global Env, and a per-routine local Env.
+ *
+ * Values are immutable, with one exception that keeps loops over long tuples
+ * fast. A tuple the interpreter has just built for a variable is `owned`: only
+ * the binding refers to it, so an assignment may change it in place. `get` hands
+ * out a second reference and ends that; `peek` doesn't, and its result must be
+ * let go before any other code of the program runs.
  */
 export class Env {
   private bindings = new Map<string, RValue>();
@@ -15,9 +21,18 @@ export class Env {
 
   /** Read with auto-default to .пусто. */
   get(name: string): RValue {
-    if (this.bindings.has(name)) return this.bindings.get(name)!;
-    if (this.parent) return this.parent.get(name);
-    return EMPTY;
+    return shared(this.peek(name));
+  }
+
+  /** `get` for a look inside the value, keeping it owned. */
+  peek(name: string): RValue {
+    return this.bindings.get(name) ?? this.parent?.peek(name) ?? EMPTY;
+  }
+
+  /** Assign a tuple that nothing else refers to. */
+  setOwned(name: string, value: RValue & { kind: 'tuple' }): void {
+    value.owned = true;
+    this.set(name, value);
   }
 
   /** Assigns in the innermost scope that already defines `name`. Falls back
@@ -37,10 +52,15 @@ export class Env {
   }
 
   /** Bindings of this scope only, in order of creation. */
-  own(): IterableIterator<[string, RValue]> { return this.bindings.entries(); }
+  own(): [string, RValue][] { return [...this.bindings].map(([name, value]) => [name, shared(value)]); }
 
   has(name: string): boolean {
     if (this.bindings.has(name)) return true;
     return this.parent ? this.parent.has(name) : false;
   }
+}
+
+function shared(value: RValue): RValue {
+  if (value.kind === 'tuple' && value.owned) value.owned = false;
+  return value;
 }

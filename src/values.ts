@@ -7,7 +7,7 @@ export type RValue =
   | { kind: 'real';    value: number }
   | { kind: 'logical'; value: boolean }
   | { kind: 'text';    value: string }
-  | { kind: 'tuple';   items: RValue[] }
+  | { kind: 'tuple';   items: RValue[]; owned?: boolean } // `owned`: see Env
   | { kind: 'set';     items: RValue[] }                  // canonical-form deduped
   | { kind: 'record';  fields: ReadonlyMap<string, RValue> }
   | { kind: 'empty' }

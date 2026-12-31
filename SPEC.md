@@ -390,6 +390,8 @@ Some parts are optional (§32, §36):
 
 The 1985 text gives this syntax without its meaning. We take the file name from the handle, spelled as in the program (this matters on case-sensitive disks), and let `ЗАКРЫТЬ` without a name close every open file.
 
+Text written to a file reaches the disk when the file is closed, when the program ends, and before the program waits for input or in `ПАУЗА`. The CLI also saves open files after an error or Ctrl-C.
+
 **Random access — `ПОЗИЦИЯ`**. The spec form `ПОЗИЦИЯ имя = выражение` (§36) sets the file's read/write cursor to a 1-based character offset:
 
 ```rapira
@@ -435,7 +437,9 @@ The trace settings of §35 (`ВКЛ ОТЛАДКУ`, `СЛЕД` and so on) are n
 
 ## Errors
 
-Error messages exist in Russian and English (`src/messages.ts`): the CLI prints the Russian ones, the playground those in the language of its page. They carry a 1-based line and column, for syntax and runtime errors alike. The CLI prints `файл:строка:столбец: сообщение` followed by the source line and a caret; the playground marks the place in the editor and shows the position in its status bar. In the REPL, lines are numbered across the whole session. Recursion depth is limited by the host's stack: roughly 35 000 levels of a simple function in the CLI under Node, about 5 000 under Bun, and fewer in the playground. Runaway recursion, functions outside their domain (`SQRT(-1)`, `LN(0)`) and failed file operations are ordinary runtime errors.
+Error messages exist in Russian and English (`src/messages.ts`): the CLI prints the Russian ones, the playground those in the language of its page. They carry a 1-based line and column, for syntax and runtime errors alike. The CLI prints `файл:строка:столбец: сообщение` followed by the source line and a caret; the playground marks the place in the editor and shows the position in its status bar. In the REPL, lines are numbered across the whole session. Recursion depth is limited by the host's stack: roughly 35 000 levels of a simple function in the CLI under Node, about 4 000 under Bun, and fewer in the playground. Runaway recursion, functions outside their domain (`SQRT(-1)`, `LN(0)`) and failed file operations are ordinary runtime errors.
+
+Reading a name that has no value gives `.пусто` (§2.4), so a misspelled name is not an error by itself. Two things help to find it. An operation that needs a value names the variable: `У имени «СУМА» нет значения`. And before running, the CLI and the playground warn about names that nothing in the program gives a value to, suggesting a similar name if there is one. The REPL doesn't warn.
 
 ## Deferred from MVP
 

@@ -1,4 +1,4 @@
-/** Marks in the editor: the place of the latest error, or the line a program is paused at. */
+/** Marks in the editor: warnings, and the place of the latest error or the line a program is paused at. */
 
 import { StateEffect, StateField, type EditorState, type Extension, type Text } from '@codemirror/state';
 import { Decoration, EditorView, type DecorationSet } from '@codemirror/view';
@@ -51,7 +51,30 @@ const marks = StateField.define<DecorationSet>({
   provide: (field) => EditorView.decorations.from(field),
 });
 
-export const editorMarks: Extension = marks;
+const setWarnings = StateEffect.define<ErrorPlace[]>();
+
+const warningMarks = StateField.define<DecorationSet>({
+  create: () => Decoration.none,
+  update(current, tr) {
+    let next = tr.docChanged ? Decoration.none : current;
+    for (const effect of tr.effects) {
+      if (!effect.is(setWarnings)) continue;
+      next = Decoration.set(effect.value.flatMap((place) => {
+        const range = errorRange(tr.state.doc, place);
+        const mark = Decoration.mark({ class: 'cm-warning-mark', attributes: { title: place.message } });
+        return range ? [mark.range(range.from, range.to)] : [];
+      }), true);
+    }
+    return next;
+  },
+  provide: (field) => EditorView.decorations.from(field),
+});
+
+export const editorMarks: Extension = [marks, warningMarks];
+
+export function markWarnings(view: EditorView, warnings: ErrorPlace[]): void {
+  view.dispatch({ effects: setWarnings.of(warnings) });
+}
 
 export function clearMark(view: EditorView): void {
   view.dispatch({ effects: setMark.of(null) });

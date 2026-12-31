@@ -40,6 +40,7 @@ src/                     interpreter core — pure, no I/O dependencies
   errors.ts              Pos + RapiraError subclasses
   messages.ts            every interpreter message, in Russian and English
   graphics.ts            GfxEvent typed union + sinks
+  check.ts               warnings before a run: names that are never given a value
   debug.ts               step debugger commands (СТОП / ШАГ / ПУСК / ВЫХОД)
   fs.ts                  FileSystem capability + InMemoryFileSystem
   stdlib/gfx.ts          documented Agat graphics primitives + Чертёжник turtle
@@ -115,6 +116,12 @@ CLI **and** web worker both use `Atomics.wait` on a fresh `SharedArrayBuffer` fo
 ### CLI must work under plain Node, not just Bun
 
 Anything in `cli/` runs in `npx rapira` from Node — no Bun-specific APIs. Don't introduce `Bun.sleepSync`, `Bun.file`, or `Bun.spawn` in `cli/`. The interpreter core in `src/` already avoids these; keep it that way. `scripts/` files run via `bun` so they're free to use Bun APIs.
+
+The program runs in a worker thread, under Bun too: Node needs it for a bigger stack, and only a free main thread can receive Ctrl-C. The interpreter polls `Host.checkpoint` before each statement, and the CLI's throws `Stopped`, so files are saved before the process dies. A blocking read can't be interrupted that way, so use `ConsoleHost.waitForLine`, which saves files first.
+
+### Values are immutable, except owned tuples
+
+An assignment to `Т[И]` or `Т + <…> -> Т` changes the tuple in place when only that variable refers to it (`owned`, see `src/environment.ts`). `Env.get` gives up ownership; `Env.peek` doesn't, so use `peek` only when the value is let go before any other Rapira code runs. `tests/tuples.test.ts` has the aliasing cases.
 
 ### Tests and host hooks
 
