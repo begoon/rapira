@@ -98,7 +98,7 @@ Records use the international currency sign `¤`. On Soviet КОИ-8 hardware th
 
 ### ПАУЗА
 
-CLI **and** web worker both use `Atomics.wait` on a fresh `SharedArrayBuffer` for portable synchronous sleep — works in Node ≥ 18, Bun, and Web Workers without any cross-origin headers. `BufferedHost.pause` records into a `pauses` array so tests assert without sleeping.
+CLI **and** web worker both use `Atomics.wait` on a fresh `SharedArrayBuffer` for portable synchronous sleep — works in Node ≥ 18, Bun, and Web Workers. Browsers hide the `SharedArrayBuffer` constructor without cross-origin isolation headers (GitHub Pages can't send them), so the worker falls back to shared `WebAssembly.Memory`. `BufferedHost.pause` records into a `pauses` array so tests assert without sleeping.
 
 ### CLI must work under plain Node, not just Bun
 
@@ -118,7 +118,8 @@ Most tests use the `run(src, input?)` convenience in `src/interpreter.ts`; tests
 - Worker is bundled separately as `worker.js`; `main.ts` loads it via `new Worker(new URL('./worker.js', import.meta.url), { type: 'module' })`. Both `web/index.html` and `web/worker.ts` are explicit entrypoints in `scripts/web-build.ts` so the output filenames are predictable.
 - Light is the default theme. Theme tokens are CSS custom properties under `:root[data-theme='light']` / `[data-theme='dark']`. The CodeMirror highlight extension is also theme-aware (`web/lib/rapira-mode.ts` exports `lightHighlight` / `darkHighlight`).
 - Theme swap uses a `Compartment` and `view.dispatch({ effects: editorTheme.reconfigure(...) })` — if you forget to dispatch, the highlight palette won't update until reload.
-- Each `runOnce` clears the canvas before spawning the new worker so previous turtle output doesn't linger between runs.
+- The worker streams `progress` messages (`web/lib/playground-host.ts`), so Stop keeps partial output. The page clears the previous output and canvas on the worker's `start` message.
+- Input lines come from the textarea up front. Blocking for typed input mid-run would need memory shared with the page, hence the same unavailable headers.
 
 ## Adding a new built-in
 

@@ -12,7 +12,9 @@ import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import { bracketMatching, foldGutter } from '@codemirror/language';
 
 import { rapira, type RapiraTheme } from './lib/rapira-mode.ts';
-import { renderEvents } from './lib/renderer.ts';
+import { inputLines } from './lib/playground-host.ts';
+import { startRendering } from './lib/renderer.ts';
+import type { GfxEvent } from '../src/graphics.ts';
 import type { WorkerIn, WorkerOut } from './worker.ts';
 
 type Theme = 'light' | 'dark';
@@ -40,7 +42,11 @@ app.innerHTML = `
       <select id="example-select" aria-label="Загрузить пример">
         <option value="">— выбрать —</option>
       </select>
-      <span id="status" class="status">готов</span>
+      <span class="run-controls">
+        <button id="run-button" type="button">▶ Запустить</button>
+        <button id="stop-button" type="button" disabled>■ Стоп</button>
+      </span>
+      <span id="status" class="status" role="status">готов</span>
       <label for="theme-select">Тема:</label>
       <select id="theme-select" aria-label="Тема оформления">
         <option value="light">светлая</option>
@@ -50,6 +56,8 @@ app.innerHTML = `
     <section class="pane editor-pane">
       <div class="pane-title">программа</div>
       <div id="editor"></div>
+      <label class="pane-title" for="input">входные данные, построчно</label>
+      <textarea id="input" class="text-input" rows="4" spellcheck="false" autocomplete="off"></textarea>
     </section>
     <section class="pane">
       <div class="pane-title">вывод</div>
@@ -63,17 +71,20 @@ app.innerHTML = `
   </div>
 `;
 
-const statusEl     = document.getElementById('status')         as HTMLSpanElement;
+const statusElement     = document.getElementById('status')         as HTMLSpanElement;
 const editorHost   = document.getElementById('editor')         as HTMLDivElement;
-const textOutEl    = document.getElementById('text-out')       as HTMLDivElement;
+const textOutElement    = document.getElementById('text-out')       as HTMLDivElement;
 const canvasHost   = document.getElementById('canvas-host')    as HTMLDivElement;
 const canvas       = document.getElementById('canvas')         as HTMLCanvasElement;
+const runButton    = document.getElementById('run-button')     as HTMLButtonElement;
+const stopButton   = document.getElementById('stop-button')    as HTMLButtonElement;
+const inputElement = document.getElementById('input')          as HTMLTextAreaElement;
 const exampleSel   = document.getElementById('example-select') as HTMLSelectElement;
 const themeSel     = document.getElementById('theme-select')   as HTMLSelectElement;
 
 function setStatus(msg: string, error = false): void {
-  statusEl.textContent = msg;
-  statusEl.classList.toggle('error', error);
+  statusElement.textContent = msg;
+  statusElement.classList.toggle('error', error);
 }
 
 // ---- theme ----
@@ -114,48 +125,91 @@ const editorTheme = new Compartment();
 
 // ---- worker management ----
 
+/** The worker of the program now running, if any. */
 let worker: Worker | undefined;
 let debounceTimer: ReturnType<typeof setTimeout> | undefined;
+/** Whether the latest run has drawn anything. */
+let hasGraphics = false;
 
-function clearCanvas(): void {
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return;
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-}
+function runNow(): void {
+  if (!view) return;
+  cancelRun();
+  const current = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
+  worker = current;
+  stopButton.disabled = false;
+  setStatus('выполняется…');
 
-function runOnce(source: string): void {
-  if (worker) worker.terminate();
-  // Reset the canvas immediately so previous turtle output doesn't linger
-  // while the next run is in flight (or if the next run produces no gfx).
-  clearCanvas();
-  worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
-  worker.onmessage = (e: MessageEvent<WorkerOut>): void => {
+  let draw = (_events: GfxEvent[]): void => {};
+
+  const finish = (status: string, error = false): void => {
+    cancelRun();
+    canvasHost.hidden = !hasGraphics;
+    setStatus(status, error);
+  };
+
+  current.onmessage = (e: MessageEvent<WorkerOut>): void => {
+    if (worker !== current) return; // sent before it was terminated
     const r = e.data;
-    textOutEl.textContent = r.output.length > 0 ? r.output : ' ';
-    if (r.gfx.length > 0) {
-      canvasHost.hidden = false;
-      renderEvents(canvas, r.gfx);
-    } else {
-      canvasHost.hidden = true;
-      // canvas already cleared above; nothing else to do
-    }
-    if (r.kind === 'done') {
-      setStatus(`выполнено за ${r.durationMs} мс`);
-    } else {
-      const where = r.line ? ` (стр. ${r.line}:${r.col})` : '';
-      setStatus(`ошибка: ${r.message}${where}`, true);
+    switch (r.kind) {
+      case 'start':
+        // Clear only now, so quick reruns while typing don't flicker.
+        textOutElement.textContent = '';
+        hasGraphics = false;
+        draw = startRendering(canvas);
+        break;
+      case 'progress':
+        textOutElement.append(r.output);
+        if (r.gfx.length > 0) {
+          hasGraphics = true;
+          canvasHost.hidden = false;
+          draw(r.gfx);
+        }
+        break;
+      case 'done':
+        finish(`выполнено за ${r.durationMs} мс${inputNote(r.inputExhausted)}`);
+        break;
+      case 'error': {
+        const where = r.line ? ` (стр. ${r.line}:${r.col})` : '';
+        finish(`ошибка: ${r.message}${where}${inputNote(r.inputExhausted)}`, true);
+        break;
+      }
     }
   };
-  setStatus('выполняется…');
-  const msg: WorkerIn = { kind: 'run', source };
-  worker.postMessage(msg);
+  current.onerror = (): void => {
+    if (worker === current) finish('не удалось запустить интерпретатор, обновите страницу', true);
+  };
+
+  const msg: WorkerIn = {
+    kind: 'run',
+    source: view.state.doc.toString(),
+    input: inputLines(inputElement.value),
+  };
+  current.postMessage(msg);
 }
 
-function scheduleRun(source: string): void {
+const inputNote = (exhausted: boolean): string => exhausted ? ' — программе не хватило строк ввода' : '';
+
+/** Stop the running program and any run waiting for typing to pause. */
+function cancelRun(): void {
   if (debounceTimer !== undefined) clearTimeout(debounceTimer);
-  debounceTimer = setTimeout(() => runOnce(source), 300);
+  debounceTimer = undefined;
+  worker?.terminate();
+  worker = undefined;
+  stopButton.disabled = true;
 }
+
+function scheduleRun(): void {
+  if (debounceTimer !== undefined) clearTimeout(debounceTimer);
+  debounceTimer = setTimeout(runNow, 300);
+}
+
+runButton.addEventListener('click', runNow);
+stopButton.addEventListener('click', () => {
+  cancelRun();
+  canvasHost.hidden = !hasGraphics;
+  setStatus('остановлено');
+});
+inputElement.addEventListener('input', scheduleRun);
 
 // ---- CodeMirror editor ----
 
@@ -172,7 +226,7 @@ view = new EditorView({
       keymap.of([...defaultKeymap, ...historyKeymap]),
       editorTheme.of(makeEditorExtensions(getStoredTheme())),
       EditorView.updateListener.of((u) => {
-        if (u.docChanged) scheduleRun(u.state.doc.toString());
+        if (u.docChanged) scheduleRun();
       }),
     ],
   }),
@@ -227,4 +281,4 @@ themeSel.addEventListener('change', () => {
 
 applyTheme(getStoredTheme());
 void populateExamples();
-runOnce(SAMPLE);
+runNow();

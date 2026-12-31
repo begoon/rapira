@@ -36,8 +36,8 @@ body {
 
 .layout {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  grid-template-rows: auto 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
   height: 100%;
   gap: 1px;
   background: var(--border);
@@ -70,14 +70,30 @@ body {
   cursor: pointer;
 }
 .header select:hover,
-.header button:hover { border-color: var(--accent); }
+.header button:hover:enabled { border-color: var(--accent); }
+.header button:disabled { color: var(--muted); opacity: 0.6; cursor: default; }
+#example-select { max-width: 260px; }
+.header .status { min-width: 0; }
+.run-controls { display: flex; gap: 6px; }
 
 .pane { background: var(--bg); overflow: hidden; display: flex; flex-direction: column; }
 .pane .pane-title { padding: 4px 10px; background: var(--panel); color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; }
 
+.editor-pane #editor { flex: 1; min-height: 0; }
+.text-input {
+  background: var(--bg);
+  color: var(--fg);
+  border: 0;
+  padding: 8px 12px;
+  font: inherit;
+  font-size: 13px;
+  white-space: pre;
+  resize: vertical;
+}
+.text-input:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
 .editor-pane .cm-editor { height: 100%; font-size: 14px; }
 
-.output-pane { display: grid; grid-template-rows: 1fr auto; }
+.output-pane { display: grid; grid-template-rows: minmax(0, 1fr) auto; flex: 1; min-height: 0; }
 .text-output {
   white-space: pre;
   padding: 10px 12px;
@@ -94,6 +110,7 @@ body {
   justify-content: center;
   padding: 8px;
 }
+.canvas-host[hidden] { display: none; } /* `display: flex` above would win otherwise */
 .canvas-host canvas {
   display: block;
   image-rendering: pixelated;

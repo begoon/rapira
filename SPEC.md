@@ -368,7 +368,7 @@ Default canvas is 256 × 256 (Агат-7 high-res), origin top-left, y-down — 
 ЗАКРЫТЬ Ф;
 ```
 
-Handle identifiers are normalised to upper-case at parse time (so `Ф` and `ф` refer to the same handle). `ВВОД ИЗ ФАЙЛА … ДАННЫХ : …` tokenises and auto-detects integers / reals / text per token. Blank lines are skipped in this mode. Reading past EOF yields `.пусто` for `ДАННЫХ` mode and the empty text for `ТЕКСТОВ`; console input behaves the same way at end of input.
+Handle identifiers are normalised to upper-case at parse time (so `Ф` and `ф` refer to the same handle). `ВВОД ИЗ ФАЙЛА … ДАННЫХ : …` tokenises and auto-detects integers / reals / text per token. Blank lines are skipped in this mode. Reading past EOF yields `.пусто` for `ДАННЫХ` mode and the empty text for `ТЕКСТОВ`; console input behaves the same way at end of input. In the playground, console input is the lines of the input box.
 
 **Random access — `ПОЗИЦИЯ`**. The spec form `ПОЗИЦИЯ имя = выражение` (§36) sets the file's read/write cursor to a 1-based character offset:
 

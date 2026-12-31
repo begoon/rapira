@@ -2,7 +2,7 @@
 
 import { describe, test, expect } from 'bun:test';
 import { run } from '../src/interpreter.ts';
-import { RapiraError } from '../src/errors.ts';
+import { RapiraError, isStackOverflow } from '../src/errors.ts';
 
 function errorOf(src: string): RapiraError {
   try {
@@ -75,4 +75,10 @@ describe('errors', () => {
       expect(e.message).not.toMatch(/\b(got|at|expected|unexpected)\b/i);
     });
   }
+});
+
+test('stack overflow is recognised in every engine', () => {
+  expect(isStackOverflow(new RangeError('Maximum call stack size exceeded'))).toBe(true); // V8
+  expect(isStackOverflow(new Error('too much recursion'))).toBe(true);                    // Firefox
+  expect(isStackOverflow(new RangeError('Invalid string length'))).toBe(false);
 });

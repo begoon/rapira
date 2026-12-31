@@ -25,5 +25,7 @@ export class RuntimeError extends RapiraError { override name = 'RuntimeError'; 
 
 /** No regex here: this runs at the stack limit, where V8 cannot even compile one. */
 export function isStackOverflow(e: unknown): boolean {
-  return e instanceof RangeError && e.message.includes('call stack');
+  if (!(e instanceof Error)) return false;
+  return e.message.includes('call stack')            // V8, JavaScriptCore: RangeError
+      || e.message.includes('too much recursion');   // Firefox: InternalError
 }
