@@ -4,6 +4,8 @@ What changed for people who use Rapira, on the command line (`npx rapira`) and a
 
 ## Unreleased
 
+## 0.13.0 — 2026-12-31
+
 ### Changed
 
 - Texts inside tuples, sets and records are printed with quotes, `<"а", 1>`, so a text and a number can be told apart.
