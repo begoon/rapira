@@ -4,6 +4,8 @@ What changed for people who use Rapira, on the command line (`npx rapira`) and a
 
 ## Unreleased
 
+## 0.8.0 — 2026-12-31
+
 ### Added
 
 - On the command line, `КЛАВ()` waits for a single key and `НАЖАТО()` tells which key was pressed without waiting, so programs can be games. Arrow keys give `↑`, `↓`, `←`, `→`.
