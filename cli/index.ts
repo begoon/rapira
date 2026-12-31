@@ -2,8 +2,8 @@
 /**
  * Rapira CLI.
  *
- *   rapira FILE.rap [--svg OUT.svg] [--debug]
- *   rapira [--svg OUT.svg]              start REPL
+ *   rapira FILE.rap [options]           run a program; `-` reads it from stdin
+ *   rapira [options]                    start REPL
  *
  * The REPL is line-buffered: statements accumulate until you submit an
  * empty line, then the buffer is executed as one program. Use Ctrl-D
@@ -20,13 +20,15 @@ import { Worker, isMainThread, workerData } from "node:worker_threads";
 
 import { unsetNames } from "../src/check.ts";
 import { debugCommand, describeCalls, literal, type DebugAction, type DebugSession } from "../src/debug.ts";
-import { LexError, ParseError, RapiraError } from "../src/errors.ts";
+import { LexError, ParseError, RapiraError, errorText } from "../src/errors.ts";
 import { BufferingSink, type GraphicsSink } from "../src/graphics.ts";
 import { Interpreter, type Host } from "../src/interpreter.ts";
-import { msg } from "../src/messages.ts";
+import { msg, type Lang } from "../src/messages.ts";
 import { tokenize } from "../src/lexer.ts";
 import { parse } from "../src/parser.ts";
+import { version } from "../package.json";
 import { NodeFileSystem } from "./fs.ts";
+import { STRINGS } from "./strings.ts";
 import { eventsToSvg } from "./svg.ts";
 
 // ---- Stopping early ----
@@ -71,18 +73,38 @@ function sleepSync(ms: number): void {
 }
 
 interface Args {
+    /** `-` for a program on stdin; null for the REPL. */
     file: string | null;
     svgOut: string | null;
     debug: boolean;
 }
 
-function parseArgs(argv: string[]): Args {
+/** `--name=value` as two arguments. */
+const argv = process.argv.slice(2).flatMap((a) => {
+    const [, name, value] = /^(--[a-z]+)=(.*)$/s.exec(a) ?? [];
+    return name ? [name, value!] : [a];
+});
+
+/** Read by both threads, so found apart from the parsing, which also reports mistakes. */
+const lang: Lang = argv[argv.lastIndexOf("--lang") + 1] === "en" && argv.includes("--lang") ? "en" : "ru";
+const t = STRINGS[lang];
+
+function parseArgs(): Args {
     const out: Args = { file: null, svgOut: null, debug: false };
     for (let i = 0; i < argv.length; i++) {
         const a = argv[i]!;
         if (a === "-h" || a === "--help") {
             printHelp();
             process.exit(0);
+        }
+        if (a === "-v" || a === "--version") {
+            writeOut(`${version}\n`);
+            process.exit(0);
+        }
+        if (a === "--lang") {
+            const next = argv[++i];
+            if (next !== "ru" && next !== "en") die("--lang must be ru or en");
+            continue;
         }
         if (a === "--svg") {
             const next = argv[++i];
@@ -94,10 +116,11 @@ function parseArgs(argv: string[]): Args {
             out.debug = true;
             continue;
         }
-        if (a.startsWith("-")) die(`Unknown option: ${a}`);
+        if (a.startsWith("-") && a !== "-") die(`Unknown option: ${a}`);
         if (out.file !== null) die(`Unexpected extra argument: ${a}`);
         out.file = a;
     }
+    if (out.file === "-" && out.debug && !isatty(0)) die("--debug needs the terminal, so it can't read the program from stdin");
     return out;
 }
 
@@ -106,12 +129,15 @@ function printHelp(): void {
 
 Usage:
   rapira FILE.rap [options]           Run a program
-  rapira [--svg OUT.svg]              Start REPL (Ctrl-D to quit)
+  rapira - [options]                  Run a program read from standard input
+  rapira [options]                    Start REPL (Ctrl-D to quit)
 
 Options:
   --svg PATH                          Write captured graphics to SVG
   --debug                             Pause before the first line; ШАГ steps, ПУСК runs on.
                                       Without it, СТОП pauses when input is a terminal
+  --lang ru|en                        Language of messages, Russian by default
+  -v, --version                       Show the version
   -h, --help                          Show this help
 `);
 }
@@ -144,16 +170,13 @@ class ConsoleHost implements Host {
         const { line } = session.pos;
         if (!this.debuggerExplained) {
             this.debuggerExplained = true;
-            writeErr(
-                "Отладка: ШАГ или Enter — следующая строка, ПУСК — продолжить, ВЫХОД — закончить,\n" +
-                    "ИМЕНА — показать имена. Можно выполнять предписания: ? Х;  5 -> Х;\n",
-            );
+            writeErr(`${t.debugHelp}\n`);
         }
-        const calls = describeCalls(session.calls);
-        writeErr(`${this.sourceName}:${line}${calls ? ` в ${calls}` : ""}\n  ${this.source.split("\n")[line - 1] ?? ""}\n`);
+        const calls = describeCalls(session.calls, t.moreCalls);
+        writeErr(`${this.sourceName}:${line}${calls ? t.inRoutine(calls) : ""}\n  ${this.source.split("\n")[line - 1] ?? ""}\n`);
 
         while (true) {
-            writeErr("отладка> ");
+            writeErr(t.debugPrompt);
             const text = this.waitForLine();
             if (text === null) {
                 writeErr("\n");
@@ -162,7 +185,7 @@ class ConsoleHost implements Host {
             if (text.trim() === "") return "step";
             if (/^\s*имена[\s;]*$/i.test(text)) {
                 for (const { name, value, local } of session.names()) {
-                    writeErr(`  ${name} = ${literal(value)}${local ? "" : "  (общее)"}\n`);
+                    writeErr(`  ${name} = ${literal(value)}${local ? "" : `  ${t.globalName}`}\n`);
                 }
                 continue;
             }
@@ -174,7 +197,7 @@ class ConsoleHost implements Host {
             } catch (e) {
                 if (!(e instanceof RapiraError)) throw e;
                 const inCommand = e.pos !== undefined && e.pos.line > programLines;
-                if (inCommand) writeErr(`${e.message}\n  ${text}\n  ${caretIndent(text, e.pos!.col)}^\n`);
+                if (inCommand) writeErr(`${e.text[lang]}\n  ${text}\n  ${caretIndent(text, e.pos!.col)}^\n`);
                 else reportError(e, this.source, this.sourceName);
             }
         }
@@ -275,16 +298,14 @@ function caretIndent(line: string, col: number): string {
 function reportError(e: unknown, source: string, sourceName: string): void {
     if (e instanceof RapiraError) {
         const where = e.pos ? `:${e.pos.line}:${e.pos.col}` : "";
-        writeErr(`${sourceName}${where}: ${e.message}\n`);
+        writeErr(`${sourceName}${where}: ${e.text[lang]}\n`);
         if (e.pos) {
             const line = source.split("\n")[e.pos.line - 1] ?? "";
             writeErr(`  ${line}\n`);
             writeErr(`  ${caretIndent(line, e.pos.col)}^\n`);
         }
-    } else if (e instanceof Error) {
-        writeErr(`${sourceName}: ${e.message}\n`);
     } else {
-        writeErr(`${sourceName}: ${String(e)}\n`);
+        writeErr(`${sourceName}: ${errorText(e)[lang]}\n`);
     }
 }
 
@@ -301,10 +322,20 @@ function flushFiles(host: ConsoleHost, source: string, sourceName: string): bool
 
 // ---- Run a file ----
 
-function runFile(path: string, args: Args): void {
+/** Read all of stdin. Nothing is lost if Ctrl-C ends this, so it counts as a wait for input. */
+function readStdin(): string {
+    Atomics.store(control, READING, 1);
+    const lines: string[] = [];
+    for (let line = readLineSync(); line !== null; line = readLineSync()) lines.push(line);
+    Atomics.store(control, READING, 0);
+    return lines.join("\n");
+}
+
+function runFile(file: string, args: Args): void {
+    const path = file === "-" ? "<stdin>" : file;
     let source: string;
     try {
-        source = readFileSync(path, "utf8");
+        source = file === "-" ? readStdin() : readFileSync(file, "utf8");
     } catch (e) {
         die(`cannot read ${path}: ${(e as NodeJS.ErrnoException).code ?? e}`);
     }
@@ -318,7 +349,7 @@ function runFile(path: string, args: Args): void {
     try {
         const program = parse(tokenize(source));
         for (const { text, pos } of unsetNames(program, (name) => interp.isBuiltIn(name))) {
-            writeErr(`${path}:${pos.line}:${pos.col}: ${msg.warning.ru}: ${text.ru}\n`);
+            writeErr(`${path}:${pos.line}:${pos.col}: ${msg.warning[lang]}: ${text[lang]}\n`);
         }
         interp.run(program);
     } catch (e) {
@@ -351,7 +382,7 @@ function runRepl(args: Args): void {
     const host = new ConsoleHost(gfx ?? noopSink(), args.debug, "<repl>");
     const interp = new Interpreter(host);
 
-    writeOut("РАПИРА/JS. Ctrl-D — выход.\n");
+    writeOut(`${t.replBanner}\n`);
 
     const buffer: string[] = [];
     // Everything run so far. Each input is parsed at its line within the session,
@@ -448,7 +479,7 @@ const STACK_SIZE_MB = 64;
 
 function main(): void {
     try {
-        const args = parseArgs(process.argv.slice(2));
+        const args = parseArgs();
         if (args.file) runFile(args.file, args);
         else runRepl(args);
     } catch (e) {
@@ -476,7 +507,7 @@ function handleSignals(worker: Worker): void {
             Atomics.store(control, INTERRUPTED, 1);
             Atomics.notify(control, INTERRUPTED);
             setTimeout(() => {
-                writeErr("rapira: программа не остановилась вовремя, данные открытых файлов могли не сохраниться\n");
+                writeErr(`rapira: ${t.notStopped}\n`);
                 dieOf(signal);
             }, STOP_DEADLINE_MS);
         });

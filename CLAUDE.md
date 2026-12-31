@@ -199,6 +199,6 @@ Add a line under "Unreleased" in `CHANGELOG.md` with every change a user would n
 ## Style
 
 - Comments in Russian on Rapira-side examples (`.rap` files, snippet test fixtures, SPEC examples). TypeScript comments stay in English.
-- Error messages live in `src/messages.ts`, each in Russian and English; errors take a `Message`, not a string. `error.message` is the Russian one, which the CLI prints. Add a case to `tests/errors.test.ts` for a new one.
+- Error messages live in `src/messages.ts`, each in Russian and English; errors take a `Message`, not a string. `error.message` is the Russian one. The CLI's own texts are in `cli/strings.ts`, and `--lang` picks the language of both. Add a case to `tests/errors.test.ts` for a new one.
 - Source positions (`Pos`) are 1-based for line/col, 0-based for offset. Matches the rest of Rapira's 1-based indexing convention.
 - Keep `SPEC.md` honest. If something is parsed-but-not-evaluated, say so. If a built-in's name differs from Appendix 3, document the alias.

@@ -41,6 +41,7 @@ The CLI ships as a self-contained Node bundle. With Node ≥ 18 you can run it w
 ```sh
 npx rapira FILE.rap                           # run a program
 npx rapira FILE.rap --svg out.svg             # capture turtle graphics
+npx rapira FILE.rap --lang en                 # messages in English
 npx rapira                                    # multi-line REPL (Ctrl-D to quit)
 ```
 

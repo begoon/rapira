@@ -75,6 +75,14 @@ The `....>` prompt means the statement isn't finished yet. An empty line runs wh
 npx rapira age.rap < answers.txt
 ```
 
+The program itself can come from another program too. Put `-` in place of the file name:
+
+```sh
+echo '? 2 ** 100;' | npx rapira -
+```
+
+Standard input is then taken up by the program, so its `ВВОД` finds no data.
+
 ## Drawings
 
 A terminal can't show a drawing. `--svg` saves it as an SVG file, which any browser can open:
@@ -118,7 +126,13 @@ bad.rap:2:5: Деление на 0
       ^
 ```
 
-On the command line these messages are in Russian. The [playground](https://rapira-lang.org/en/) shows them in English: this one is "Division by 0".
+On the command line these messages are in Russian unless you ask for English:
+
+```sh
+npx rapira bad.rap --lang en
+```
+
+Now the first line ends with "Division by 0". The option also works in the interactive session and the debugger.
 
 The command exits with code 1 after an error and 0 after a successful run, which is useful in scripts.
 
@@ -126,6 +140,9 @@ The command exits with code 1 after an error and 0 after a successful run, which
 
 | Option | Purpose |
 | ------ | ------- |
+| `-` in place of a file | read the program from standard input |
 | `--svg FILE` | save the drawing as SVG |
 | `--debug` | pause before the first line |
+| `--lang ru`, `--lang en` | language of messages, Russian by default |
+| `-v`, `--version` | show the version |
 | `-h`, `--help` | show short help |

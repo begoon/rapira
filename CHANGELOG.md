@@ -8,6 +8,7 @@ What changed for people who use Rapira, on the command line (`npx rapira`) and a
 
 - The playground plays `ЗВОН` and `ЗВУК` when a program is started with Run or Step, and the program waits while a sound lasts.
 - A melody among the examples.
+- On the command line, `--lang en` for messages in English, `--version`, and `-` in place of a file name to read the program from standard input.
 - This changelog.
 
 ### Fixed

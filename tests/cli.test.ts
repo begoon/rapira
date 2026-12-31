@@ -206,4 +206,35 @@ describe('bundled CLI under Node', () => {
     expect(r.stderr).toBe(`${path}:2:3: предупреждение: имя «СУМА» нигде не получает значения; возможно, это «СУММА»\n`);
     expect(r.status).toBe(0);
   });
+
+  test('--version prints the version', () => {
+    const { version } = JSON.parse(readFileSync('package.json', 'utf8')) as { version: string };
+    for (const flag of ['--version', '-v']) expect(node([flag]).stdout).toBe(`${version}\n`);
+  });
+
+  test('- reads the program from stdin', () => {
+    const r = node(['-'], 'ВВОД: А;\n? 2 ** 3, А;\n? 1 / 0;');
+    expect(r.stdout).toBe('8.пусто\n');
+    expect(r.stderr).toBe('<stdin>:3:5: Деление на 0\n  ? 1 / 0;\n      ^\n');
+    expect(r.status).toBe(1);
+    expect(node(['-', '--debug'], '? 1;').status).toBe(2);
+  });
+
+  test('--lang en puts every message in English', () => {
+    const path = program('en.rap', 'ПРОЦ П(А);\n? А, СУМА КНЦ;\n1 -> СУММА;\nП(1);\n? 1 / 0;');
+    for (const args of [['--lang', 'en'], ['--lang=en']]) {
+      const r = node([path, '--debug', ...args], 'ШАГ\nШАГ\nИМЕНА\n? #5\nПУСК\n');
+      expect(r.stdout).toBe('1.пусто\n');
+      expect(r.stderr).toContain(`${path}:2:6: warning: “СУМА” is never given a value; did you mean “СУММА”?`);
+      expect(r.stderr).toContain('debug> ');
+      expect(r.stderr).toContain(`${path}:2 in П`);
+      expect(r.stderr).toContain('СУММА = 1  (global)');
+      expect(r.stderr).toContain('# expects a text, tuple or set (got: integer)');
+      expect(r.stderr).toContain(`${path}:5:5: Division by 0`);
+      expect(r.stderr).not.toMatch(/[а-яё]{2,}/);
+    }
+    expect(node(['--lang', 'en'], '? 1 / 0;\n').stderr).toContain('Division by 0');
+    expect(node([path, '--lang', 'fr'])).toMatchObject({ status: 2, stderr: 'rapira: --lang must be ru or en\n' });
+    expect(node([path, '--lang'])).toMatchObject({ status: 2 });
+  });
 });
