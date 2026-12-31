@@ -4,7 +4,7 @@ Rapira (РАПИРА, "rapier") is a teaching language with Russian keywords. G.
 
 There is nothing to install: every example has a link that opens it in the editor on this site. Change the program and it runs again straight away.
 
-The keywords are in Russian, so each section explains the ones it uses. The [glossary](#glossary) at the end lists them all. Error messages are in Russian too, but the editor marks the place they refer to.
+The keywords are in Russian, so each section explains the ones it uses. The [glossary](#glossary) at the end lists them all.
 
 ## First program
 
@@ -238,15 +238,14 @@ The turtle is called Чертёжник ("draftsman"). It crawls over a 256 × 2
 
 ## Running it on your computer
 
-With Node.js 18 or newer there is nothing to install separately:
+You need either Node.js 18 or newer, or Bun:
 
 ```sh
 npx rapira program.rap
-npx rapira program.rap --svg drawing.svg
-npx rapira
+bunx rapira program.rap
 ```
 
-The first command runs a program, the second saves its drawing and the third starts an interactive session. Unlike the site, the command line can also work with files: `ОТКРЫТЬ`, `ЗАКРЫТЬ`, `ВЫВОД В ФАЙЛ`, `ВВОД ИЗ ФАЙЛА`.
+Programs there can also use files, which the site doesn't have. [Rapira on the command line](./cli.en.md) covers the interactive session, saving drawings and debugging.
 
 ## Glossary
 
@@ -271,5 +270,6 @@ The first command runs a program, the second saves its drawing and the third sta
 
 ## Next
 
+- [Rapira on the command line](./cli.en.md): running it with `npx` or `bunx`.
 - [Reference](../../SPEC.md): every statement, operator and built-in of this implementation.
 - [The 1985 language description](../../RAPIRA.md): the original document, in Russian.

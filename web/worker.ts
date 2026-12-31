@@ -9,10 +9,11 @@
 import { tokenize } from '../src/lexer.ts';
 import { parse } from '../src/parser.ts';
 import { Interpreter } from '../src/interpreter.ts';
-import { RapiraError } from '../src/errors.ts';
+import { RapiraError, errorText } from '../src/errors.ts';
+import type { Lang } from '../src/messages.ts';
 import { Paused, PlaygroundHost, type DebugScript, type PausedState, type Progress } from './lib/playground-host.ts';
 
-export type WorkerIn  = { kind: 'run'; source: string; input: string[]; debug: DebugScript & { pauseAtStart: boolean } };
+export type WorkerIn  = { kind: 'run'; lang: Lang; source: string; input: string[]; debug: DebugScript & { pauseAtStart: boolean } };
 export type WorkerOut =
   | { kind: 'start' }
   | ({ kind: 'progress' } & Progress)
@@ -25,7 +26,7 @@ const post = (msg: WorkerOut): void => (self as unknown as Worker).postMessage(m
 self.onmessage = (e: MessageEvent<WorkerIn>): void => {
   if (e.data.kind !== 'run') return;
   const t0 = performance.now();
-  const host = new PlaygroundHost(e.data.input, (progress) => post({ kind: 'progress', ...progress }), e.data.debug);
+  const host = new PlaygroundHost(e.data.input, (progress) => post({ kind: 'progress', ...progress }), e.data.debug, e.data.lang);
   post({ kind: 'start' });
   try {
     const interp = new Interpreter(host);
@@ -46,7 +47,7 @@ self.onmessage = (e: MessageEvent<WorkerIn>): void => {
     const pos = err instanceof RapiraError ? err.pos : undefined;
     post({
       kind: 'error',
-      message: err instanceof Error ? err.message : String(err),
+      message: errorText(err)[e.data.lang],
       ...(pos ? { line: pos.line, col: pos.col } : {}),
       inputExhausted: host.inputExhausted,
     });

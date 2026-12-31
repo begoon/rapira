@@ -18,6 +18,7 @@ import { decodeShare, encodeShare } from './lib/share.ts';
 import { inputLines, type PausedState } from './lib/playground-host.ts';
 import { startRendering } from './lib/renderer.ts';
 import { STRINGS, type Lang } from './lib/strings.ts';
+import { builtAt, formatBuildTime, version } from './lib/build-info.ts';
 import type { GfxEvent } from '../src/graphics.ts';
 import type { WorkerIn, WorkerOut } from './worker.ts';
 
@@ -79,6 +80,7 @@ app.innerHTML = `
         </div>
       </div>
     </section>
+    <footer class="footer">${t.version(version)} · ${t.updated} <time datetime="${builtAt}">${formatBuildTime(builtAt, lang)}</time></footer>
   </div>
 `;
 
@@ -233,6 +235,7 @@ function start(run: Run): void {
 
   const msg: WorkerIn = {
     kind: 'run',
+    lang,
     source: doc.toString(),
     input: inputLines(run.input),
     debug: { commands: run.commands, seed: run.seed, pauseAtStart: run.pauseAtStart },

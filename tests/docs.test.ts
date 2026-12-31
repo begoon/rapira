@@ -41,6 +41,7 @@ describe('docs pages', () => {
 
   test('both languages stay in step', () => {
     expect(programs('web/docs/guide.en.md')).toEqual(programs('web/docs/guide.ru.md'));
+    expect(outline('web/docs/cli.ru.md')).toEqual(outline('web/docs/cli.en.md'));
     expect(outline('SPEC.ru.md')).toEqual(outline('SPEC.md'));
     for (const page of PAGES) {
       expect(existsSync(page.source)).toBe(true);

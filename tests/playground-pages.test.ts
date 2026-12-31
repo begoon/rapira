@@ -2,6 +2,7 @@ import { describe, test, expect } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { EXAMPLE_TITLES_EN, playgroundPage } from '../scripts/playground-pages.ts';
 import { run } from '../src/interpreter.ts';
+import { formatBuildTime } from '../web/lib/build-info.ts';
 import { STRINGS } from '../web/lib/strings.ts';
 
 const bundled = readFileSync('web/index.html', 'utf8');
@@ -29,6 +30,13 @@ describe('playground pages', () => {
     const code = readFileSync('web/main.ts', 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
     // The language name, the brand and two debugger commands.
     expect(code.match(/[А-Яа-яЁё]+/g)?.sort()).toEqual(['ПУСК', 'РАПИРА', 'Русский', 'ШАГ']);
+  });
+
+  test('the build time has the date, hours and minutes', () => {
+    const at = '2026-12-31T23:05:40.000Z';
+    expect(formatBuildTime(at, 'en', 'UTC')).toMatch(/^31 December 2026.* 23:05$/);
+    expect(formatBuildTime(at, 'ru', 'UTC')).toMatch(/^31 декабря 2026.* 23:05$/);
+    expect(formatBuildTime(at, 'en', 'Europe/Moscow')).toMatch(/^1 January 2027.* 02:05$/);
   });
 
   test('the samples run', () => {

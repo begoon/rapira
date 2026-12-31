@@ -1,8 +1,10 @@
-/** Every error a program can provoke has a Russian message and a source position. */
+/** Every error a program can provoke has a message in both languages and a source position. */
 
 import { describe, test, expect } from 'bun:test';
-import { run } from '../src/interpreter.ts';
+import { run, runWith } from '../src/interpreter.ts';
+import { readFileSync } from 'node:fs';
 import { RapiraError, isStackOverflow } from '../src/errors.ts';
+import { PlaygroundHost } from '../web/lib/playground-host.ts';
 
 function errorOf(src: string): RapiraError {
   try {
@@ -66,6 +68,12 @@ const CASES: [string, string, string][] = [
   ['? КФ("Ф");', '1:3', 'КФ: файл «Ф» не открыт'],
 ];
 
+/** Russian prose left in an English message. Keywords and names are upper-case
+ *  in these programs; `.пусто` and what a message quotes are the program's own. */
+function untranslated(message: string): string {
+  return (message.replace(/“[^”]*”|\.пусто/g, '').match(/[а-яё]+/g) ?? []).join(' ');
+}
+
 describe('errors', () => {
   for (const [src, at, fragment] of CASES) {
     test(src.replaceAll('\n', '⏎'), () => {
@@ -73,8 +81,44 @@ describe('errors', () => {
       expect(e.message).toContain(fragment);
       expect(`${e.pos?.line}:${e.pos?.col}`).toBe(at);
       expect(e.message).not.toMatch(/\b(got|at|expected|unexpected)\b/i);
+      expect(untranslated(e.text.en)).toBe('');
     });
   }
+});
+
+describe('English messages', () => {
+  test('read as sentences', () => {
+    const en = (src: string): string => errorOf(src).text.en;
+    expect(en('? 1 / 0;')).toBe('Division by 0');
+    expect(en('? (1;')).toBe('Expected “)”, got “;”');
+    expect(en('ПРОЦ П; ? 1;')).toBe('Expected КНЦ for the ПРОЦ П on line 1, got the end of the program');
+    expect(en('? #5;')).toBe('# expects a text, tuple or set (got: integer)');
+    expect(en('? АБС(1, 2);')).toBe('АБС expects 1 argument, got 2');
+    expect(en('? КФ("Ф");')).toBe('КФ: the file “Ф” is not open');
+  });
+
+  test('no pair in the catalog has Russian in place of English', () => {
+    // `say('…', '…')` with constant texts; the ones with parameters are covered above.
+    const pairs = [...readFileSync('src/messages.ts', 'utf8')
+      .matchAll(/say\(\s*(['`])((?:(?!\1).)*)\1,\s*(['"`])((?:(?!\3).)*)\3,?\s*\)/g)];
+    expect(pairs.length).toBeGreaterThan(90);
+    for (const [, , ru, , en] of pairs) {
+      expect(untranslated(en!), en).toBe('');
+      expect(en, ru).not.toBe(ru!);
+    }
+  });
+
+  test('the playground debugger answers in the page language', () => {
+    const output = (lang: 'ru' | 'en'): string => {
+      let out = '';
+      const host = new PlaygroundHost([], (p) => { out += p.output; }, { commands: ['? 1/0;', 'ПУСК'], seed: 1 }, lang);
+      runWith('СТОП;', host);
+      host.flush();
+      return out;
+    };
+    expect(output('ru')).toBe('отладка: Деление на 0\n');
+    expect(output('en')).toBe('debug: Division by 0\n');
+  });
 });
 
 test('stack overflow is recognised in every engine', () => {

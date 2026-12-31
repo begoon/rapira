@@ -1,5 +1,6 @@
 import { lookupKeyword, normalize, type KeywordKind } from './keywords.ts';
 import { LexError, type Pos } from './errors.ts';
+import { msg } from './messages.ts';
 
 export type TokenKind =
   | KeywordKind
@@ -82,7 +83,7 @@ export function tokenize(src: string, firstLine = 1): Token[] {
         if (peek() === '*' && peek(1) === ')') { depth--; advance(2); continue; }
         advance();
       }
-      if (depth !== 0) throw new LexError('Комментарий (* … *) не закрыт', start, true);
+      if (depth !== 0) throw new LexError(msg.commentNotClosed, start, true);
       continue;
     }
 
@@ -137,7 +138,7 @@ export function tokenize(src: string, firstLine = 1): Token[] {
         j++;
         if (src[j] === '+' || src[j] === '-') j++;
         if (!isDigit(src[j] ?? '')) {
-          throw new LexError('Неверное дробное число: после Е нужны цифры порядка', start);
+          throw new LexError(msg.badExponent, start);
         }
         while (j < src.length && isDigit(src[j]!)) j++;
       }
@@ -168,7 +169,7 @@ export function tokenize(src: string, firstLine = 1): Token[] {
         buf += ch;
         advance();
       }
-      if (!closed) throw new LexError('Текст не закрыт кавычкой до конца строки', start);
+      if (!closed) throw new LexError(msg.textNotClosed, start);
       continue;
     }
 
@@ -191,7 +192,7 @@ export function tokenize(src: string, firstLine = 1): Token[] {
       continue;
     }
 
-    throw new LexError(`Недопустимый символ «${String.fromCodePoint(src.codePointAt(i)!)}»`, start);
+    throw new LexError(msg.badCharacter(String.fromCodePoint(src.codePointAt(i)!)), start);
   }
 
   out.push({ kind: 'EOF', text: '', pos: here() });

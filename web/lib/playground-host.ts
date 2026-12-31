@@ -7,6 +7,7 @@ import { debugCommand, literal, type DebugAction, type DebugSession } from '../.
 import { RapiraError, RuntimeError } from '../../src/errors.ts';
 import type { GfxEvent, GraphicsSink } from '../../src/graphics.ts';
 import type { Host } from '../../src/interpreter.ts';
+import { msg, type Lang } from '../../src/messages.ts';
 
 /**
  * The worker can't wait for the page (that needs shared memory, see
@@ -59,6 +60,7 @@ export class PlaygroundHost implements Host {
     private readonly input: string[],
     private readonly send: (progress: Progress) => void,
     script: DebugScript = { commands: [], seed: 0 },
+    private readonly lang: Lang = 'ru',
   ) {
     this.commands = [...script.commands];
     this.random = seededRandom(script.seed);
@@ -79,7 +81,7 @@ export class PlaygroundHost implements Host {
         if (action) return action;
       } catch (e) {
         if (!(e instanceof RapiraError)) throw e;
-        this.write(`отладка: ${e.message}\n`);
+        this.write(`${msg.debugger[this.lang]}: ${e.text[this.lang]}\n`);
       }
     }
   }
@@ -87,7 +89,7 @@ export class PlaygroundHost implements Host {
   write(s: string): void {
     this.outputChars += s.length;
     if (this.outputChars > MAX_OUTPUT_CHARS) {
-      throw new RuntimeError('Слишком много вывода, программа остановлена');
+      throw new RuntimeError(msg.tooMuchOutput);
     }
     this.pending.output += s;
     this.sendSoon();
@@ -122,7 +124,7 @@ export class PlaygroundHost implements Host {
 
   private draw(event: GfxEvent): void {
     if (++this.gfxEvents > MAX_GFX_EVENTS) {
-      throw new RuntimeError('Слишком много графики, программа остановлена');
+      throw new RuntimeError(msg.tooManyGraphics);
     }
     this.pending.gfx.push(event);
     this.sendSoon();

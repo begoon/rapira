@@ -8,13 +8,14 @@
 
 import type { Env } from '../environment.ts';
 import type { GraphicsSink } from '../graphics.ts';
-import { EMPTY, rInt, typeName, type RValue } from '../values.ts';
+import { msg } from '../messages.ts';
+import { EMPTY, rInt, type RValue } from '../values.ts';
 import { RuntimeError } from '../errors.ts';
 
 function intArg(v: RValue, name: string, i: number): number {
   if (v.kind === 'int')  return Number(v.value);
   if (v.kind === 'real') return Math.round(v.value);
-  throw new RuntimeError(`${name}: аргумент ${i + 1} должен быть числом (получено: ${typeName(v)})`);
+  throw new RuntimeError(msg.argumentNotNumber(name, i + 1, v));
 }
 
 function defineProc(env: Env, name: string, arity: number, fn: (args: RValue[]) => void): void {
@@ -55,7 +56,7 @@ export function registerGraphics(env: Env, sink: GraphicsSink): void {
 
   defineProc(env, 'ЦВЕТ', 1, ([c]) => {
     const idx = intArg(c!, 'ЦВЕТ', 0);
-    if (idx < 0 || idx > 15) throw new RuntimeError(`ЦВЕТ: индекс ${idx} вне 0..15`);
+    if (idx < 0 || idx > 15) throw new RuntimeError(msg.badColour(idx));
     sink.emit({ type: 'color', index: idx });
   });
 

@@ -37,12 +37,20 @@ export const PAGES: readonly Page[] = [
     description: 'Знакомство с РАПИРОЙ — советским учебным языком программирования: примеры, которые можно сразу запустить.',
   },
   {
+    source: 'web/docs/cli.ru.md', path: 'docs/cli/', lang: 'ru', nav: 'Командная строка', translation: 'en/docs/cli/',
+    description: 'Как запускать программы на РАПИРЕ на своём компьютере через npx или bunx.',
+  },
+  {
     source: 'SPEC.ru.md', path: 'docs/spec/', lang: 'ru', nav: 'Справочник', translation: 'en/docs/spec/',
     description: 'Справочник по РАПИРЕ: лексика, операции, предписания и встроенные процедуры.',
   },
   {
     source: 'web/docs/guide.en.md', path: 'en/docs/', lang: 'en', nav: 'Getting started', translation: 'docs/',
     description: 'Getting started with Rapira, the Soviet teaching language with Russian keywords, using examples you can run.',
+  },
+  {
+    source: 'web/docs/cli.en.md', path: 'en/docs/cli/', lang: 'en', nav: 'Command line', translation: 'docs/cli/',
+    description: 'How to run Rapira programs on your computer with npx or bunx.',
   },
   {
     source: 'SPEC.md', path: 'en/docs/spec/', lang: 'en', nav: 'Reference', translation: 'docs/spec/',
@@ -94,7 +102,7 @@ async function renderExample(code: string, input: string, page: Page, root: stri
   // The playground's own host, so a page shows what the reader will see there.
   let out = '';
   const gfx: GfxEvent[] = [];
-  const host = new PlaygroundHost(inputLines(input), (p) => { out += p.output; gfx.push(...p.gfx); });
+  const host = new PlaygroundHost(inputLines(input), (p) => { out += p.output; gfx.push(...p.gfx); }, undefined, page.lang);
   runWith(code, host);
   host.flush();
 

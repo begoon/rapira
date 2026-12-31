@@ -1,10 +1,12 @@
 /**
  * Everything the playground page says, in both languages. The page's own
  * `<html lang>` picks one, so there is a single playground served at `/` and
- * `/en/`. Messages from the interpreter are always in Russian.
+ * `/en/`. The interpreter's own messages are in `src/messages.ts`.
  */
 
-export type Lang = 'ru' | 'en';
+import type { Lang } from '../../src/messages.ts';
+
+export type { Lang };
 
 const ru = {
   title: 'РАПИРА — редактор программ',
@@ -31,6 +33,8 @@ const ru = {
   shareHint: 'Скопировать ссылку на программу и её данные',
   docs: 'Документация',
   switchTheme: 'Сменить тему',
+  version: (v: string) => `Интерпретатор РАПИРЫ ${v}`,
+  updated: 'обновлено',
 
   program: 'программа',
   input: 'входные данные, построчно',
@@ -85,6 +89,8 @@ const en: Strings = {
   shareHint: 'Copy a link to the program and its input',
   docs: 'Docs',
   switchTheme: 'Switch theme',
+  version: (v) => `Rapira interpreter ${v}`,
+  updated: 'updated',
 
   program: 'program',
   input: 'input, line by line',

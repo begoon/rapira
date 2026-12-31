@@ -11,7 +11,8 @@ import {
   display, displayFormatted, typeName, arithmetic,
   indexValue, sliceValue, withIndexAssigned, withSliceAssigned, withFieldAssigned,
 } from './values.ts';
-import { RapiraError, RuntimeError, isStackOverflow, type Pos } from './errors.ts';
+import { RapiraError, RuntimeError, errorText, isStackOverflow, type Pos } from './errors.ts';
+import { msg } from './messages.ts';
 import { type GraphicsSink, NullSink, BufferingSink } from './graphics.ts';
 import { registerGraphics } from './stdlib/gfx.ts';
 import type { DebugAction, DebugName, DebugSession } from './debug.ts';
@@ -78,10 +79,10 @@ function defineNativeFns(env: Env): void {
     define(name, 1, ([a]) => {
       const x = a!;
       if (x.kind !== 'int' && x.kind !== 'real') {
-        throw new RuntimeError(`${name} ожидает число (получено: ${typeName(x)})`);
+        throw new RuntimeError(msg.expectsGot(name, 'number', x));
       }
       const result = op(Number(x.value));
-      if (!Number.isFinite(result)) throw new RuntimeError(`${name} не определён для ${display(x)}`);
+      if (!Number.isFinite(result)) throw new RuntimeError(msg.undefinedFor(name, display(x)));
       return rReal(result);
     });
 
@@ -90,7 +91,7 @@ function defineNativeFns(env: Env): void {
     const x = a!;
     if (x.kind === 'int')  return rInt(x.value < 0n ? -x.value : x.value);
     if (x.kind === 'real') return rReal(Math.abs(x.value));
-    throw new RuntimeError(`АБС ожидает число (получено: ${typeName(x)})`);
+    throw new RuntimeError(msg.expectsGot('АБС', 'number', x));
   };
   define('АБС', 1, absImpl);
   // Latin alias per Appendix 3 (spec lists `ABS` Latin in its table). Both
@@ -100,7 +101,7 @@ function defineNativeFns(env: Env): void {
     const x = a!;
     if (x.kind === 'int')  return x;
     if (x.kind === 'real') return rInt(Math.trunc(x.value));
-    throw new RuntimeError(`ЦЕЛЧ ожидает число (получено: ${typeName(x)})`);
+    throw new RuntimeError(msg.expectsGot('ЦЕЛЧ', 'number', x));
   });
   numUnary('SQRT', Math.sqrt);
   numUnary('КОР', Math.sqrt);
@@ -111,27 +112,27 @@ function defineNativeFns(env: Env): void {
   define('КОД', 1, ([a]) => {
     const x = a!;
     if (x.kind !== 'text' || x.value.length !== 1) {
-      throw new RuntimeError('КОД ожидает текст из одной литеры');
+      throw new RuntimeError(msg.expects('КОД', 'letter'));
     }
     return rInt(x.value.codePointAt(0)!);
   });
   define('АЛФ', 1, ([a]) => {
     const x = a!;
-    if (x.kind !== 'int') throw new RuntimeError('АЛФ ожидает целое');
-    if (x.value < 0n || x.value > 0x10FFFFn) throw new RuntimeError(`АЛФ: нет литеры с кодом ${x.value}`);
+    if (x.kind !== 'int') throw new RuntimeError(msg.expects('АЛФ', 'integer'));
+    if (x.value < 0n || x.value > 0x10FFFFn) throw new RuntimeError(msg.noSuchCharacter(x.value));
     return rText(String.fromCodePoint(Number(x.value)));
   });
 
   define('ФТЕКСТ', 2, ([a, b]) => {
     const n = a!, ch = b!;
     if (n.kind !== 'int' || ch.kind !== 'text' || ch.value.length !== 1) {
-      throw new RuntimeError('ФТЕКСТ ожидает целую длину и текст из одной литеры');
+      throw new RuntimeError(msg.expects('ФТЕКСТ', 'lengthAndLetter'));
     }
     return rText(ch.value.repeat(Math.max(0, Number(n.value))));
   });
   define('ФКОРТ', 2, ([a, b]) => {
     const n = a!, el = b!;
-    if (n.kind !== 'int') throw new RuntimeError('ФКОРТ ожидает целую длину');
+    if (n.kind !== 'int') throw new RuntimeError(msg.expects('ФКОРТ', 'length'));
     return rTuple(Array.from({ length: Math.max(0, Number(n.value)) }, () => el));
   });
 
@@ -140,7 +141,7 @@ function defineNativeFns(env: Env): void {
 
 /** Runaway recursion, reported at a call site instead of as a JavaScript RangeError. */
 function tooDeep(pos: Pos): RuntimeError {
-  return new RuntimeError('Слишком глубокая рекурсия', pos);
+  return new RuntimeError(msg.tooDeep, pos);
 }
 
 // ---- Assignable places ----
@@ -159,7 +160,7 @@ function readStep(obj: RValue, step: Step): RValue {
     case 'slice': return sliceValue(obj, step.from, step.to, step.pos);
     case 'field':
       if (obj.kind !== 'record') {
-        throw new RuntimeError(`.${step.field} требует запись (получено: ${typeName(obj)})`, step.pos);
+        throw new RuntimeError(msg.fieldNeedsRecord(step.field, obj), step.pos);
       }
       return obj.fields.get(step.field) ?? EMPTY;
   }
@@ -225,14 +226,14 @@ export class Interpreter {
 
     const requireFsOrThrow = (name: string): FileSystem => {
       if (!host.fs) {
-        throw new RuntimeError('файлы недоступны в этой среде исполнения');
+        throw new RuntimeError(msg.filesUnavailableHere);
       }
       return host.fs;
     };
 
     const handleArg = (v: RValue | undefined, name: string): string => {
       if (!v || v.kind !== 'text') {
-        throw new RuntimeError(`${name}: имя файла должно быть текстом`);
+        throw new RuntimeError(msg.fileNameNotText(name));
       }
       return v.value;
     };
@@ -248,14 +249,14 @@ export class Interpreter {
     // ЧТФ(Ф, N) — read N chars as text (spec §Appendix 3)
     define('ЧТФ', 2, ([h, n]) => {
       const fs = requireFsOrThrow('ЧТФ');
-      if (!n || n.kind !== 'int') throw new RuntimeError('ЧТФ: второй аргумент должен быть целым');
+      if (!n || n.kind !== 'int') throw new RuntimeError(msg.argumentNotInteger('ЧТФ'));
       return rText(fs.readChars(handleArg(h, 'ЧТФ'), Number(n.value)));
     });
 
     // ПАУЗА(N) — sleep N/10 seconds (spec §Appendix 3)
     define('ПАУЗА', 1, ([n]) => {
       if (!n || (n.kind !== 'int' && n.kind !== 'real')) {
-        throw new RuntimeError('ПАУЗА ожидает число');
+        throw new RuntimeError(msg.expects('ПАУЗА', 'number'));
       }
       if (host.pause) host.pause(Math.max(0, Math.round(Number(n.value) * 100)));
       return EMPTY;
@@ -271,7 +272,7 @@ export class Interpreter {
     define('ЗВУК', 2, ([dur, freq]) => {
       const toN = (v: RValue | undefined): number => {
         if (!v || (v.kind !== 'int' && v.kind !== 'real')) {
-          throw new RuntimeError('ЗВУК ожидает числовые аргументы');
+          throw new RuntimeError(msg.expects('ЗВУК', 'numbers'));
         }
         return Number(v.value);
       };
@@ -285,7 +286,7 @@ export class Interpreter {
 
     // ПРИГЛ(Л) — set the input prompt printed before each console ВВОД
     define('ПРИГЛ', 1, ([s]) => {
-      if (!s || s.kind !== 'text') throw new RuntimeError('ПРИГЛ ожидает текст');
+      if (!s || s.kind !== 'text') throw new RuntimeError(msg.expects('ПРИГЛ', 'text'));
       this.inputPrompt = s.value;
       return EMPTY;
     });
@@ -434,7 +435,7 @@ export class Interpreter {
         const v = this.evalExpr(s.cond, env);
         if (!isTruthy(v, s.cond.pos)) {
           this.host.write('СРАБОТАЛ КОНТРОЛЬ\n');
-          throw new RuntimeError('КОНТРОЛЬ нарушен', s.pos);
+          throw new RuntimeError(msg.assertionFailed, s.pos);
         }
         return;
       }
@@ -452,7 +453,7 @@ export class Interpreter {
         const fs = this.requireFs(s.pos);
         const path = this.evalExpr(s.path, env);
         if (path.kind !== 'text') {
-          throw new RuntimeError(`ОТКРЫТЬ ожидает текстовый путь (получено: ${typeName(path)})`, s.pos);
+          throw new RuntimeError(msg.expectsGot('ОТКРЫТЬ', 'path', path), s.pos);
         }
         this.fileOp('ОТКРЫТЬ', s.pos, () => fs.open(path.value, s.handle));
         return;
@@ -466,7 +467,7 @@ export class Interpreter {
         const fs = this.requireFs(s.pos);
         const v = this.evalExpr(s.value, env);
         if (v.kind !== 'int') {
-          throw new RuntimeError(`ПОЗИЦИЯ ожидает целое (получено: ${typeName(v)})`, s.pos);
+          throw new RuntimeError(msg.expectsGot('ПОЗИЦИЯ', 'integer', v), s.pos);
         }
         this.fileOp('ПОЗИЦИЯ', s.pos, () => fs.seek(s.handle, Number(v.value)));
         return;
@@ -476,7 +477,7 @@ export class Interpreter {
 
   private requireFs(pos: Pos): FileSystem {
     if (!this.host.fs) {
-      throw new RuntimeError('Файлы недоступны в этой среде исполнения', pos);
+      throw new RuntimeError(msg.filesUnavailable, pos);
     }
     return this.host.fs;
   }
@@ -486,7 +487,7 @@ export class Interpreter {
     try {
       return operation();
     } catch (e) {
-      throw new RuntimeError(`${name}: ${(e as Error).message}`, pos);
+      throw new RuntimeError(msg.within(name, errorText(e)), pos);
     }
   }
 
@@ -507,7 +508,7 @@ export class Interpreter {
       }
       case 'Repeat': {
         const n = this.evalExpr(header.count, env);
-        if (n.kind !== 'int') throw new RuntimeError('ПОВТОР ожидает целое', header.pos);
+        if (n.kind !== 'int') throw new RuntimeError(msg.expects('ПОВТОР', 'integer'), header.pos);
         for (let i = 0; i < n.value; i++) if (!runBody()) return;
         return;
       }
@@ -516,10 +517,10 @@ export class Interpreter {
         const to = this.evalExpr(header.to, env);
         const step = header.step ? this.evalExpr(header.step, env) : rInt(1);
         if (from.kind !== 'int' || to.kind !== 'int' || step.kind !== 'int') {
-          throw new RuntimeError('ДЛЯ … ОТ … ДО … [ШАГ …] ожидает целые', header.pos);
+          throw new RuntimeError(msg.countingLoopNeedsIntegers, header.pos);
         }
         const stepN = step.value;
-        if (stepN === 0n) throw new RuntimeError('ШАГ не может быть 0', header.pos);
+        if (stepN === 0n) throw new RuntimeError(msg.zeroStep, header.pos);
         for (
           let i = from.value;
           stepN > 0n ? i <= to.value : i >= to.value;
@@ -535,7 +536,7 @@ export class Interpreter {
         const items: RValue[] =
           coll.kind === 'tuple' || coll.kind === 'set' ? coll.items :
           coll.kind === 'text' ? Array.from(coll.value).map(rText) :
-          (() => { throw new RuntimeError(`ДЛЯ … ИЗ ожидает кортеж/множество/текст (получено: ${typeName(coll)})`, header.pos); })();
+          (() => { throw new RuntimeError(msg.expectsGot('ДЛЯ … ИЗ', 'collection', coll), header.pos); })();
         for (const v of items) {
           env.set(header.varName, v);
           if (!runBody()) return;
@@ -555,7 +556,7 @@ export class Interpreter {
         parts.push(displayFormatted(v, w, p));
       } catch (e) {
         if (!(e instanceof RangeError) || isStackOverflow(e)) throw e;
-        throw new RuntimeError('Недопустимая ширина или точность вывода', it.expr.pos);
+        throw new RuntimeError(msg.badFormat, it.expr.pos);
       }
     }
     const text = parts.join('') + (s.suppressNewline ? '' : '\n');
@@ -626,7 +627,7 @@ export class Interpreter {
   private resolve(target: LValue, env: Env): Place {
     if (target.kind === 'Name') {
       if (target.segments.length !== 1) {
-        throw new RuntimeError(`Составные имена пока не поддерживаются в присваивании: ${target.segments.join("'")}`, target.pos);
+        throw new RuntimeError(msg.compoundAssignment(target.segments.join("'")), target.pos);
       }
       return { name: target.segments[0]!, steps: [] };
     }
@@ -668,7 +669,7 @@ export class Interpreter {
       }
       case 'Name':
         if (e.segments.length !== 1) {
-          throw new RuntimeError(`Составные имена пока не поддерживаются: ${e.segments.join("'")}`, e.pos);
+          throw new RuntimeError(msg.compoundName(e.segments.join("'")), e.pos);
         }
         return env.get(e.segments[0]!);
       case 'UnOp':  return this.evalUnary(e.op, this.evalExpr(e.operand, env), e.pos);
@@ -682,7 +683,7 @@ export class Interpreter {
       case 'Field': {
         const obj = this.evalExpr(e.obj, env);
         if (obj.kind !== 'record') {
-          throw new RuntimeError(`.${e.field} требует запись (получено: ${typeName(obj)})`, e.pos);
+          throw new RuntimeError(msg.fieldNeedsRecord(e.field, obj), e.pos);
         }
         const v = obj.fields.get(e.field);
         return v ?? EMPTY;
@@ -696,10 +697,10 @@ export class Interpreter {
       case 'neg':
         if (v.kind === 'int')  return rInt(-v.value);
         if (v.kind === 'real') return rReal(-v.value);
-        throw new RuntimeError(`Унарный минус ожидает число (получено: ${typeName(v)})`, pos);
+        throw new RuntimeError(msg.minusNeedsNumber(v), pos);
       case 'not':
         if (v.kind === 'logical') return rLog(!v.value);
-        throw new RuntimeError(`НЕ ожидает логическое (получено: ${typeName(v)})`, pos);
+        throw new RuntimeError(msg.expectsGot('НЕ', 'logical', v), pos);
       case 'len': return rInt(len(v, pos));
     }
   }
@@ -733,9 +734,9 @@ export class Interpreter {
       case 'div': return arithmetic('div', l, r, pos);
       case 'intdiv': {
         if (l.kind !== 'int' || r.kind !== 'int') {
-          throw new RuntimeError('// ожидает целые', pos);
+          throw new RuntimeError(msg.intDivNeedsIntegers, pos);
         }
-        if (r.value === 0n) throw new RuntimeError('Деление на 0', pos);
+        if (r.value === 0n) throw new RuntimeError(msg.divisionByZero, pos);
         return rInt(l.value / r.value);
       }
       case 'pow': return arithmetic('pow', l, r, pos);
@@ -749,7 +750,7 @@ export class Interpreter {
     if (l.kind === 'text' && r.kind === 'text') return rText(l.value + r.value);
     if (l.kind === 'tuple' && r.kind === 'tuple') return rTuple([...l.items, ...r.items]);
     if (l.kind === 'set' && r.kind === 'set')     return rSet([...l.items, ...r.items]);
-    throw new RuntimeError(`+ не определён для ${typeName(l)} и ${typeName(r)}`, pos);
+    throw new RuntimeError(msg.operatorUndefined('+', l, r), pos);
   }
 
   private subOp(l: RValue, r: RValue, pos: Pos): RValue {
@@ -759,7 +760,7 @@ export class Interpreter {
     if (l.kind === 'set' && r.kind === 'set') {
       return rSet(l.items.filter((x) => !r.items.some((y) => equals(x, y))));
     }
-    throw new RuntimeError(`- не определён для ${typeName(l)} и ${typeName(r)}`, pos);
+    throw new RuntimeError(msg.operatorUndefined('-', l, r), pos);
   }
 
   private mulOp(l: RValue, r: RValue, pos: Pos): RValue {
@@ -769,7 +770,7 @@ export class Interpreter {
     if (l.kind === 'set' && r.kind === 'set') {
       return rSet(l.items.filter((x) => r.items.some((y) => equals(x, y))));
     }
-    throw new RuntimeError(`* не определён для ${typeName(l)} и ${typeName(r)}`, pos);
+    throw new RuntimeError(msg.operatorUndefined('*', l, r), pos);
   }
 
   // -------- calls --------
@@ -777,26 +778,21 @@ export class Interpreter {
   /** Natives don't know where they were called from; their errors get `pos` here. */
   private callNative(callee: RValue & { kind: 'native' }, args: RValue[], pos: Pos): RValue {
     if (callee.arity !== null && args.length !== callee.arity) {
-      throw new RuntimeError(`${callee.name} ожидает ${callee.arity} арг., получено ${args.length}`, pos);
+      throw new RuntimeError(msg.nativeArity(callee.name, callee.arity, args.length), pos);
     }
     try {
       return callee.fn(args);
     } catch (e) {
       if (isStackOverflow(e)) throw e;
-      if (e instanceof RapiraError) throw new RuntimeError(e.message, e.pos ?? pos);
-      if (e instanceof RangeError) throw new RuntimeError(`${callee.name}: недопустимое значение аргумента`, pos);
-      throw new RuntimeError(`${callee.name}: ${(e as Error).message}`, pos);
+      if (e instanceof RapiraError) throw new RuntimeError(e.text, e.pos ?? pos);
+      if (e instanceof RangeError) throw new RuntimeError(msg.badArgument(callee.name), pos);
+      throw new RuntimeError(msg.within(callee.name, errorText(e)), pos);
     }
   }
 
   private notCallable(calleeE: Expr, callee: RValue, pos: Pos): RuntimeError {
-    const name = calleeE.kind === 'Name' ? `«${calleeE.segments.join("'")}»` : 'Значение';
-    return new RuntimeError(
-      callee.kind === 'empty'
-        ? `${name} не определено: нет такой процедуры или функции`
-        : `${name} — не процедура и не функция (получено: ${typeName(callee)})`,
-      pos,
-    );
+    const name = calleeE.kind === 'Name' ? calleeE.segments.join("'") : null;
+    return new RuntimeError(callee.kind === 'empty' ? msg.notDefined(name) : msg.notCallable(name, callee), pos);
   }
 
   private callExpr(calleeE: Expr, argsE: Expr[], env: Env, pos: Pos): RValue {
@@ -810,7 +806,7 @@ export class Interpreter {
       return this.runFunc(callee.def, args, pos);
     }
     if (callee.kind === 'proc') {
-      throw new RuntimeError(`Процедура «${callee.def.name}» вызвана как функция`, pos);
+      throw new RuntimeError(msg.procedureAsFunction(callee.def.name), pos);
     }
     throw this.notCallable(calleeE, callee, pos);
   }
@@ -837,7 +833,7 @@ export class Interpreter {
 
   private runFunc(def: FuncDef, args: RValue[], pos: Pos): RValue {
     if (args.length !== def.params.length) {
-      throw new RuntimeError(`${def.name}: ожидалось ${def.params.length} арг., получено ${args.length}`, pos);
+      throw new RuntimeError(msg.arity(def.name, def.params.length, args.length), pos);
     }
     const local = new Env(this.global);
     def.params.forEach((p, i) => local.declare(p.name, args[i]!));
@@ -864,7 +860,7 @@ export class Interpreter {
 
   private runProc(def: ProcDef, argsE: Expr[], callerEnv: Env, pos: Pos): void {
     if (argsE.length !== def.params.length) {
-      throw new RuntimeError(`${def.name}: ожидалось ${def.params.length} арг., получено ${argsE.length}`, pos);
+      throw new RuntimeError(msg.arity(def.name, def.params.length, argsE.length), pos);
     }
     const local = new Env(this.global);
     // Bind each parameter according to its mode.
@@ -902,7 +898,7 @@ export class Interpreter {
       case 'Index': return { kind: 'Index', obj: this.exprToLValue(e.obj), index: e.index, pos: e.pos };
       case 'Slice': return { kind: 'Slice', obj: this.exprToLValue(e.obj), from: e.from, to: e.to, pos: e.pos };
       case 'Field': return { kind: 'Field', obj: this.exprToLValue(e.obj), field: e.field, pos: e.pos };
-      default: throw new RuntimeError('Выходному или возвратному параметру нужно имя, элемент, вырезка или поле, а не выражение', e.pos);
+      default: throw new RuntimeError(msg.outputNeedsPlace, e.pos);
     }
   }
 }

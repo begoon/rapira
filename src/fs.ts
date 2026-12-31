@@ -10,6 +10,10 @@
  * Reads are line-oriented; writes go to an in-memory buffer; the
  * implementation decides when/whether to flush to durable storage.
  */
+
+import { FileError } from './errors.ts';
+import { msg } from './messages.ts';
+
 export interface FileSystem {
   /** Open `path` and label it as `handle`. If the file doesn't exist it
    *  starts empty. Replaces any previously-open file under `handle`. */
@@ -75,7 +79,7 @@ export abstract class BufferedFileSystem implements FileSystem {
 
   writeText(handle: string, s: string): void {
     const h = this.handles.get(handle);
-    if (!h) throw new Error(`файл «${handle}» не открыт`);
+    if (!h) throw new FileError(msg.fileNotOpen(handle));
     h.dirty = true;
     if (!h.positioned) { h.contents += s; return; }
     const end = h.readPos + s.length;
@@ -85,7 +89,7 @@ export abstract class BufferedFileSystem implements FileSystem {
 
   readLine(handle: string): string {
     const h = this.handles.get(handle);
-    if (!h) throw new Error(`файл «${handle}» не открыт`);
+    if (!h) throw new FileError(msg.fileNotOpen(handle));
     if (h.readPos >= h.contents.length) return '';
     const nl = h.contents.indexOf('\n', h.readPos);
     const line = nl === -1
@@ -97,7 +101,7 @@ export abstract class BufferedFileSystem implements FileSystem {
 
   readToken(handle: string): string {
     const h = this.handles.get(handle);
-    if (!h) throw new Error(`файл «${handle}» не открыт`);
+    if (!h) throw new FileError(msg.fileNotOpen(handle));
     while (h.readPos < h.contents.length && /\s/.test(h.contents[h.readPos]!)) h.readPos++;
     const start = h.readPos;
     while (h.readPos < h.contents.length && !/\s/.test(h.contents[h.readPos]!)) h.readPos++;
@@ -106,8 +110,8 @@ export abstract class BufferedFileSystem implements FileSystem {
 
   seek(handle: string, position: number): void {
     const h = this.handles.get(handle);
-    if (!h) throw new Error(`файл «${handle}» не открыт`);
-    if (position < 1) throw new Error(`номер литеры должен быть ≥ 1 (получено: ${position})`);
+    if (!h) throw new FileError(msg.fileNotOpen(handle));
+    if (position < 1) throw new FileError(msg.badPosition(position));
     // Clamp to one past EOF (an explicit EOF marker is fine).
     h.readPos = Math.min(position - 1, h.contents.length);
     h.positioned = true;
@@ -115,20 +119,20 @@ export abstract class BufferedFileSystem implements FileSystem {
 
   tell(handle: string): number {
     const h = this.handles.get(handle);
-    if (!h) throw new Error(`файл «${handle}» не открыт`);
+    if (!h) throw new FileError(msg.fileNotOpen(handle));
     return h.readPos + 1;
   }
 
   atEof(handle: string): boolean {
     const h = this.handles.get(handle);
-    if (!h) throw new Error(`файл «${handle}» не открыт`);
+    if (!h) throw new FileError(msg.fileNotOpen(handle));
     return h.readPos >= h.contents.length;
   }
 
   readChars(handle: string, n: number): string {
     const h = this.handles.get(handle);
-    if (!h) throw new Error(`файл «${handle}» не открыт`);
-    if (n < 0) throw new Error(`число литер должно быть ≥ 0 (получено: ${n})`);
+    if (!h) throw new FileError(msg.fileNotOpen(handle));
+    if (n < 0) throw new FileError(msg.badCount(n));
     const end = Math.min(h.readPos + n, h.contents.length);
     const s = h.contents.slice(h.readPos, end);
     h.readPos = end;

@@ -41,8 +41,13 @@ async function build(): Promise<boolean> {
   // The two entrypoints emit independent module graphs:
   // - index.html → main.js (+ CSS, follows the <script src="./main.ts">)
   // - worker.ts → worker.js (the interpreter, loaded by the Worker constructor)
+  const { version } = JSON.parse(readFileSync('package.json', 'utf8')) as { version: string };
   const htmlBuild = Bun.build({
     entrypoints: ['web/index.html'],
+    define: {
+      BUILD_VERSION: JSON.stringify(version),
+      BUILD_TIME: JSON.stringify(new Date().toISOString()),
+    },
     outdir: OUTDIR,
     target: 'browser',
     minify: !isDev,

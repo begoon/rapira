@@ -1,5 +1,6 @@
 import type { ProcDef, FuncDef } from './ast.ts';
 import { RuntimeError, type Pos } from './errors.ts';
+import { KIND_NAMES, msg } from './messages.ts';
 
 export type RValue =
   | { kind: 'int';     value: bigint }                   // arbitrary precision (§2.2)
@@ -23,7 +24,7 @@ export const NO:    RValue = { kind: 'logical', value: false };
 /** Build an integer. A `number` argument must already be integral. */
 export const rInt  = (n: number | bigint): RValue => {
   if (typeof n === 'number' && !Number.isInteger(n)) {
-    throw new RuntimeError(`Значение не представимо целым числом: ${n}`);
+    throw new RuntimeError(msg.notInteger(n));
   }
   return { kind: 'int', value: BigInt(n) };
 };
@@ -33,20 +34,9 @@ export const rLog  = (b: boolean): RValue => (b ? YES : NO);
 export const rTuple = (xs: RValue[]): RValue => ({ kind: 'tuple', items: xs });
 export const rSet   = (xs: RValue[]): RValue => ({ kind: 'set',   items: dedupe(xs) });
 
+/** What ВИД returns and ВИДА compares. */
 export function typeName(v: RValue): string {
-  switch (v.kind) {
-    case 'int':     return 'целое';
-    case 'real':    return 'дробное';
-    case 'logical': return 'логич';
-    case 'text':    return 'текст';
-    case 'tuple':   return 'кортеж';
-    case 'set':     return 'множ';
-    case 'record':  return 'запись';
-    case 'empty':   return 'пусто';
-    case 'proc':    return 'процедура';
-    case 'func':    return 'функция';
-    case 'native':  return 'функция';
-  }
+  return KIND_NAMES[v.kind].ru;
 }
 
 /** Deep universal equality (`=` operator). */
@@ -90,7 +80,7 @@ export function equals(a: RValue, b: RValue): boolean {
 /** Comparison for the `<`, `>`, `<=`, `>=` operators (numbers only per spec §2.5). */
 export function compareNumeric(a: RValue, b: RValue, pos: Pos): number {
   if ((a.kind !== 'int' && a.kind !== 'real') || (b.kind !== 'int' && b.kind !== 'real')) {
-    throw new RuntimeError(`Сравнения <, > определены только для чисел (получено: ${typeName(a)} и ${typeName(b)})`, pos);
+    throw new RuntimeError(msg.comparesNumbersOnly(a, b), pos);
   }
   return a.value < b.value ? -1 : a.value > b.value ? 1 : 0;
 }
@@ -105,7 +95,7 @@ export function isMember(needle: RValue, haystack: RValue, pos: Pos): boolean {
       if (needle.kind !== 'text' || needle.value.length !== 1) return false;
       return haystack.value.includes(needle.value);
     default:
-      throw new RuntimeError(`ИЗ ожидает кортеж/множество/текст справа (получено: ${typeName(haystack)})`, pos);
+      throw new RuntimeError(msg.membershipNeedsCollection(haystack), pos);
   }
 }
 
@@ -115,14 +105,14 @@ export function len(v: RValue, pos: Pos): number {
     case 'text':  return v.value.length;
     case 'tuple':
     case 'set':   return v.items.length;
-    default: throw new RuntimeError(`# ожидает текст / кортеж / множество (получено: ${typeName(v)})`, pos);
+    default: throw new RuntimeError(msg.lengthNeedsCollection(v), pos);
   }
 }
 
 export function isTruthy(v: RValue, pos: Pos): boolean {
   if (v.kind === 'logical') return v.value;
   if (v.kind === 'empty')   return false;
-  throw new RuntimeError(`Условие должно быть логическим (получено: ${typeName(v)})`, pos);
+  throw new RuntimeError(msg.conditionNotLogical(v), pos);
 }
 
 /** Spec §28 textual representation used by ВЫВОД. */
@@ -183,13 +173,13 @@ function intPower(base: bigint, exp: bigint, pos: Pos): RValue {
   if (exp === 0n || base === 1n) return rInt(1);
   if (base === -1n) return rInt(exp % 2n === 0n ? 1 : -1);
   if (exp < 0n) {
-    if (base === 0n) throw new RuntimeError('Деление на 0', pos);
+    if (base === 0n) throw new RuntimeError(msg.divisionByZero, pos);
     return rReal(Number(base) ** Number(exp));
   }
   if (base === 0n) return rInt(0);
   const magnitude = base < 0n ? -base : base;
   if ((magnitude.toString(2).length - 1) * Number(exp) > MAX_POWER_BITS) {
-    throw new RuntimeError('Слишком большой результат возведения в степень', pos);
+    throw new RuntimeError(msg.powerTooLarge, pos);
   }
   return rInt(base ** exp);
 }
@@ -201,9 +191,9 @@ function intPower(base: bigint, exp: bigint, pos: Pos): RValue {
  */
 export function arithmetic(op: 'add' | 'sub' | 'mul' | 'div' | 'pow', a: RValue, b: RValue, pos: Pos): RValue {
   if ((a.kind !== 'int' && a.kind !== 'real') || (b.kind !== 'int' && b.kind !== 'real')) {
-    throw new RuntimeError(`Числовая операция требует чисел (получено: ${typeName(a)} и ${typeName(b)})`, pos);
+    throw new RuntimeError(msg.needsNumbers(a, b), pos);
   }
-  if (op === 'div' && b.value == 0) throw new RuntimeError('Деление на 0', pos);
+  if (op === 'div' && b.value == 0) throw new RuntimeError(msg.divisionByZero, pos);
   if (a.kind === 'int' && b.kind === 'int') {
     switch (op) {
       case 'add': return rInt(a.value + b.value);
@@ -226,17 +216,17 @@ export function arithmetic(op: 'add' | 'sub' | 'mul' | 'div' | 'pow', a: RValue,
 
 /** 1-based indexing into tuple/text. */
 export function indexValue(obj: RValue, index: RValue, pos: Pos): RValue {
-  if (index.kind !== 'int') throw new RuntimeError('Индекс должен быть целым', pos);
+  if (index.kind !== 'int') throw new RuntimeError(msg.indexNotInteger, pos);
   const i = Number(index.value);
   if (obj.kind === 'tuple') {
-    if (i < 1 || i > obj.items.length) throw new RuntimeError(`Индекс ${i} вне диапазона 1..${obj.items.length}`, pos);
+    if (i < 1 || i > obj.items.length) throw new RuntimeError(msg.indexOutOfRange(i, obj.items.length), pos);
     return obj.items[i - 1]!;
   }
   if (obj.kind === 'text') {
-    if (i < 1 || i > obj.value.length) throw new RuntimeError(`Индекс ${i} вне диапазона 1..${obj.value.length}`, pos);
+    if (i < 1 || i > obj.value.length) throw new RuntimeError(msg.indexOutOfRange(i, obj.value.length), pos);
     return rText(obj.value[i - 1]!);
   }
-  throw new RuntimeError(`Индексирование требует кортеж или текст (получено: ${typeName(obj)})`, pos);
+  throw new RuntimeError(msg.cannotIndex(obj), pos);
 }
 
 /** Slice [a:b] inclusive on tuple/text. `from`/`to` are 1-based; nulls default to 1 / length. */
@@ -253,34 +243,34 @@ export function sliceValue(obj: RValue, from: number | null, to: number | null, 
     const b = Math.min(n, to ?? n);
     return rText(a > b ? '' : obj.value.slice(a - 1, b));
   }
-  throw new RuntimeError(`Вырезка требует кортеж или текст (получено: ${typeName(obj)})`, pos);
+  throw new RuntimeError(msg.cannotSlice(obj), pos);
 }
 
 /** Replace items in a tuple/text by index for assignment targets. */
 export function withIndexAssigned(obj: RValue, idx: RValue, value: RValue, pos: Pos): RValue {
-  if (idx.kind !== 'int') throw new RuntimeError('Индекс должен быть целым', pos);
+  if (idx.kind !== 'int') throw new RuntimeError(msg.indexNotInteger, pos);
   const i = Number(idx.value);
   if (obj.kind === 'tuple') {
-    if (i < 1 || i > obj.items.length) throw new RuntimeError(`Индекс ${i} вне диапазона 1..${obj.items.length}`, pos);
+    if (i < 1 || i > obj.items.length) throw new RuntimeError(msg.indexOutOfRange(i, obj.items.length), pos);
     const next = obj.items.slice();
     next[i - 1] = value;
     return rTuple(next);
   }
   if (obj.kind === 'text') {
     if (value.kind !== 'text' || value.value.length !== 1) {
-      throw new RuntimeError('Присваивание элементу текста ожидает одиночный символ', pos);
+      throw new RuntimeError(msg.elementNeedsCharacter, pos);
     }
-    if (i < 1 || i > obj.value.length) throw new RuntimeError(`Индекс ${i} вне диапазона 1..${obj.value.length}`, pos);
+    if (i < 1 || i > obj.value.length) throw new RuntimeError(msg.indexOutOfRange(i, obj.value.length), pos);
     return rText(obj.value.slice(0, i - 1) + value.value + obj.value.slice(i));
   }
-  throw new RuntimeError(`Индексное присваивание требует кортеж или текст (получено: ${typeName(obj)})`, pos);
+  throw new RuntimeError(msg.cannotAssignIndex(obj), pos);
 }
 
 /** Return a new record with one field updated/added. Field name should already
  *  be in canonical form (upper-case via `normalize`). */
 export function withFieldAssigned(obj: RValue, field: string, value: RValue, pos: Pos): RValue {
   if (obj.kind !== 'record') {
-    throw new RuntimeError(`Присваивание полю требует запись (получено: ${typeName(obj)})`, pos);
+    throw new RuntimeError(msg.cannotAssignField(obj), pos);
   }
   const next = new Map(obj.fields);
   next.set(field, value);
@@ -289,18 +279,18 @@ export function withFieldAssigned(obj: RValue, field: string, value: RValue, pos
 
 export function withSliceAssigned(obj: RValue, from: number | null, to: number | null, value: RValue, pos: Pos): RValue {
   if (obj.kind === 'tuple') {
-    if (value.kind !== 'tuple') throw new RuntimeError('Срезу кортежа можно присвоить только кортеж', pos);
+    if (value.kind !== 'tuple') throw new RuntimeError(msg.sliceNeedsTuple, pos);
     const n = obj.items.length;
     const a = Math.max(1, from ?? 1);
     const b = Math.min(n, to ?? n);
     return rTuple([...obj.items.slice(0, a - 1), ...value.items, ...obj.items.slice(b)]);
   }
   if (obj.kind === 'text') {
-    if (value.kind !== 'text') throw new RuntimeError('Срезу текста можно присвоить только текст', pos);
+    if (value.kind !== 'text') throw new RuntimeError(msg.sliceNeedsText, pos);
     const n = obj.value.length;
     const a = Math.max(1, from ?? 1);
     const b = Math.min(n, to ?? n);
     return rText(obj.value.slice(0, a - 1) + value.value + obj.value.slice(b));
   }
-  throw new RuntimeError(`Присваивание срезу требует кортеж или текст (получено: ${typeName(obj)})`, pos);
+  throw new RuntimeError(msg.cannotAssignSlice(obj), pos);
 }

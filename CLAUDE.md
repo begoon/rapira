@@ -38,6 +38,7 @@ src/                     interpreter core — pure, no I/O dependencies
   values.ts              RValue + deep equality + arithmetic dispatch + display
   environment.ts         scope chain
   errors.ts              Pos + RapiraError subclasses
+  messages.ts            every interpreter message, in Russian and English
   graphics.ts            GfxEvent typed union + sinks
   debug.ts               step debugger commands (СТОП / ШАГ / ПУСК / ВЫХОД)
   fs.ts                  FileSystem capability + InMemoryFileSystem
@@ -49,11 +50,11 @@ cli/                     Node-backed host: stdin/stdout, NodeFileSystem, SVG ren
                          for npm publish (`npx rapira FILE.rap`)
 web/                     vanilla DOM + CodeMirror 6 playground
   worker.ts              interpreter in a Web Worker (sync sleep via Atomics.wait)
-  docs/                  guide.ru.md / guide.en.md — the getting-started pages of the site
+  docs/                  guide.*.md, cli.*.md — the site's own pages, in Russian and English
   docs.css, theme.css    docs page styles; colour tokens shared with the playground
   lib/                   renderer.ts (canvas), rapira-mode.ts (CodeMirror language + light/dark highlight)
 
-scripts/docs-build.ts    Markdown → docs pages (guides, SPEC.md, SPEC.ru.md, RAPIRA.md)
+scripts/docs-build.ts    Markdown → docs pages (web/docs, SPEC.md, SPEC.ru.md, RAPIRA.md)
 scripts/playground-pages.ts  the bundled page → `/` and `/en/`; English example titles
 scripts/web-build.ts     Bun-only build driver (replaces Vite). Also copies tests/snippets/ → docs/examples/
 
@@ -133,21 +134,25 @@ Most tests use the `run(src, input?)` convenience in `src/interpreter.ts`; tests
 - Share links (`web/lib/share.ts`) carry `[program, input]` as deflated JSON in the URL fragment, `#p=…`. Links people have saved depend on this format, so a change needs a new prefix.
 - Input lines come from the textarea up front. Blocking for typed input mid-run would need memory shared with the page, hence the same unavailable headers.
 
+### Version line
+
+The line at the bottom of the playground shows the `package.json` version and the build time. `scripts/web-build.ts` passes both in as `define` constants, read in `web/lib/build-info.ts`.
+
 ### Playground languages
 
-There is one playground. `scripts/playground-pages.ts` writes the bundled page to `/` and `/en/`, differing in `<html lang>` and the head; `main.ts` reads that and takes every visible string from `web/lib/strings.ts`. Don't put text in `main.ts`. A string missing in one language fails the type check. Interpreter messages stay Russian in both. A new snippet needs an English title in `EXAMPLE_TITLES_EN`.
+There is one playground. `scripts/playground-pages.ts` writes the bundled page to `/` and `/en/`, differing in `<html lang>` and the head; `main.ts` reads that and takes every visible string from `web/lib/strings.ts`. Don't put text in `main.ts`. A string missing in one language fails the type check. Interpreter messages come from `src/messages.ts`; the page tells the worker its language. A new snippet needs an English title in `EXAMPLE_TITLES_EN`.
 
 ### Docs pages
 
 - `scripts/docs-build.ts` renders `/docs/` (Russian) and `/en/docs/` (English) with `Bun.markdown`; `PAGES` maps sources to URLs. All links are relative, so the site works at a domain root and under `/rapira/`.
 - A `rapira-run` fence is executed during the build: its output or drawing is put on the page with a link that opens the program in the playground (a share link, `web/lib/share.ts`). `rapira-input` gives input to the next one. A failing example fails the build.
-- The two guides must contain the same programs; `tests/docs.test.ts` checks this, and that `SPEC.md` and `SPEC.ru.md` have the same outline.
+- The two guides must contain the same programs; `tests/docs.test.ts` checks this, and that `SPEC.md` and `SPEC.ru.md`, like the two `cli` pages, have the same outline. When CLI options change, update both `cli` pages.
 
 ## Adding a new built-in
 
 Host-free natives (math, predicates, sequence ops) go in `defineNativeFns` at the top of `interpreter.ts`. Host-coupled natives (file ops, sleep, prompt, sound) go in `Interpreter.registerHostNatives()` so they close over `this.host`. Always:
 
-1. Check argument types explicitly with a `RuntimeError` for mismatches.
+1. Check argument types explicitly with a `RuntimeError` (message in `src/messages.ts`) for mismatches.
 2. Use the spec's name as the canonical form. Add a Latin alias only if the spec itself uses Latin (e.g. `ABS` and `SQRT` per Appendix 3).
 3. Add at least one test in `tests/builtins.test.ts` or `tests/fs.test.ts`.
 4. Update the built-ins table in `SPEC.md` and `SPEC.ru.md`.
@@ -179,6 +184,6 @@ These are listed in `SPEC.md`'s "Deferred from MVP" section. If you implement an
 ## Style
 
 - Comments in Russian on Rapira-side examples (`.rap` files, snippet test fixtures, SPEC examples). TypeScript comments stay in English.
-- Error messages thrown from the interpreter / runtime should be in Russian — they're surfaced to the end user.
+- Error messages live in `src/messages.ts`, each in Russian and English; errors take a `Message`, not a string. `error.message` is the Russian one, which the CLI prints. Add a case to `tests/errors.test.ts` for a new one.
 - Source positions (`Pos`) are 1-based for line/col, 0-based for offset. Matches the rest of Rapira's 1-based indexing convention.
 - Keep `SPEC.md` honest. If something is parsed-but-not-evaluated, say so. If a built-in's name differs from Appendix 3, document the alias.

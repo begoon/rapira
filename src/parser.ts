@@ -1,5 +1,6 @@
 import type { Token, TokenKind } from './lexer.ts';
 import { ParseError, type Pos } from './errors.ts';
+import { msg, same, wanted, type Message } from './messages.ts';
 import type {
   Expr, Stmt, Program, LValue, Param, ProcDef, FuncDef,
   CaseWhen, LoopHeader, OutputItem, OutputDirection, InputDirection, InputMode,
@@ -26,9 +27,9 @@ const SPELLING: Partial<Record<TokenKind, string>> = {
   LPAREN: '(', RPAREN: ')', RBRACK: ']', COLON: ':', SEMI: ';',
 };
 
-function expected(what: string, got: Token): ParseError {
+function expected(what: Message, got: Token): ParseError {
   const atEnd = got.kind === 'EOF';
-  return new ParseError(`Ожидалось ${what}, получено ${atEnd ? 'конец программы' : `«${got.text}»`}`, got.pos, atEnd);
+  return new ParseError(msg.expected(what, atEnd ? null : got.text), got.pos, atEnd);
 }
 
 class Parser {
@@ -70,10 +71,10 @@ class Parser {
   private at(...kinds: TokenKind[]): boolean { return kinds.includes(this.peek().kind); }
   private advance(): Token { return this.tokens[this.i++]!; }
 
-  private eat(kind: TokenKind, what?: string): Token {
+  private eat(kind: TokenKind, what?: Message): Token {
     const t = this.peek();
     if (t.kind !== kind) {
-      throw expected(what ?? `«${SPELLING[kind] ?? kind}»`, t);
+      throw expected(what ?? wanted.symbol(SPELLING[kind] ?? kind), t);
     }
     return this.advance();
   }
@@ -147,35 +148,35 @@ class Parser {
 
   private parseProcDef(): ProcDef {
     const start = this.eat('PROC').pos;
-    const name = this.expectIdent('имя процедуры');
+    const name = this.expectIdent(wanted.procedureName);
     let params: Param[] = [];
     if (this.match('LPAREN')) {
       params = this.parseParamList(/*allowOutAndInOut=*/true);
       this.eat('RPAREN');
     }
-    this.eat('SEMI', '«;» после заголовка процедуры');
+    this.eat('SEMI', wanted.semicolonAfterProcedureHeading);
     const locals = this.parseNamesDecl();
     const body = this.parseStmtList('KNC');
-    this.eat('KNC', `КНЦ для ПРОЦ ${name} из строки ${start.line}`);
+    this.eat('KNC', wanted.closing('КНЦ', `ПРОЦ ${name}`, start.line));
     return { kind: 'ProcDef', name, params, locals, body, pos: start };
   }
 
   private parseFuncDef(): FuncDef {
     const start = this.eat('FUNC').pos;
-    const name = this.expectIdent('имя функции');
+    const name = this.expectIdent(wanted.functionName);
     let params: Param[] = [];
     if (this.match('LPAREN')) {
       params = this.parseParamList(/*allowOutAndInOut=*/false);
       this.eat('RPAREN');
     }
-    this.eat('SEMI', '«;» после заголовка функции');
+    this.eat('SEMI', wanted.semicolonAfterFunctionHeading);
     const locals = this.parseNamesDecl();
     const body = this.parseStmtList('RES');
-    this.eat('RES', `РЕЗ для ФУНК ${name} из строки ${start.line}`);
-    this.eat('COLON', '«:» после РЕЗ');
+    this.eat('RES', wanted.closing('РЕЗ', `ФУНК ${name}`, start.line));
+    this.eat('COLON', wanted.colonAfterResult);
     const result = this.parseExpression();
     this.match('SEMI');
-    this.eat('KNC', `КНЦ для ФУНК ${name} из строки ${start.line}`);
+    this.eat('KNC', wanted.closing('КНЦ', `ФУНК ${name}`, start.line));
     return { kind: 'FuncDef', name, params, locals, body, result, pos: start };
   }
 
@@ -184,9 +185,9 @@ class Parser {
     if (!this.at('NAMES')) return [];
     this.advance();
     this.eat('COLON');
-    const names: string[] = [this.expectIdent('имя локального объекта')];
-    while (this.match('COMMA')) names.push(this.expectIdent('имя локального объекта'));
-    this.eat('SEMI', '«;» после объявления ИМЕНА');
+    const names: string[] = [this.expectIdent(wanted.localName)];
+    while (this.match('COMMA')) names.push(this.expectIdent(wanted.localName));
+    this.eat('SEMI', wanted.semicolonAfterNames);
     return names;
   }
 
@@ -202,15 +203,15 @@ class Parser {
     const t = this.peek();
     // <=> name  →  inout
     if (this.match('INOUT_PARAM')) {
-      if (!allowOutAndInOut) throw new ParseError('У функции не может быть возвратных параметров (<=>)', t.pos);
-      const name = this.expectIdent('имя параметра');
+      if (!allowOutAndInOut) throw new ParseError(msg.functionInOut, t.pos);
+      const name = this.expectIdent(wanted.parameterName);
       return { mode: 'inout', name, pos: t.pos };
     }
     // [=>] name [=>]  — leading => is an explicit "in" marker; trailing => makes it "out"
     this.match('OUT_PARAM'); // consume optional leading =>
-    const name = this.expectIdent('имя параметра');
+    const name = this.expectIdent(wanted.parameterName);
     if (this.match('OUT_PARAM')) {
-      if (!allowOutAndInOut) throw new ParseError('У функции не может быть выходных параметров (имя =>)', t.pos);
+      if (!allowOutAndInOut) throw new ParseError(msg.functionOut, t.pos);
       return { mode: 'out', name, pos: t.pos };
     }
     return { mode: 'in', name, pos: t.pos };
@@ -227,7 +228,7 @@ class Parser {
       if (!this.match('SEMI')) {
         if (this.at(...terms, 'EOF')) break;
         const t = this.peek();
-        throw expected('«;» между предписаниями', t);
+        throw expected(wanted.semicolonBetweenStatements, t);
       }
       this.skipSemis();
     }
@@ -239,13 +240,13 @@ class Parser {
   private parseIf(): Stmt {
     const start = this.eat('IF').pos;
     const cond = this.parseExpression();
-    this.eat('THEN', 'ТО');
+    this.eat('THEN', same('ТО'));
     const thenBody = this.parseStmtList('ELSE', 'ALL');
     let elseBody: Stmt[] | null = null;
     if (this.match('ELSE')) {
       elseBody = this.parseStmtList('ALL');
     }
-    this.eat('ALL', `ВСЕ для ЕСЛИ из строки ${start.line}`);
+    this.eat('ALL', wanted.closing('ВСЕ', 'ЕСЛИ', start.line));
     return { kind: 'If', cond, then: thenBody, else: elseBody, pos: start };
   }
 
@@ -263,7 +264,7 @@ class Parser {
       } finally {
         this.noOfBinop = prev;
       }
-      this.eat('OF', 'ИЗ');
+      this.eat('OF', same('ИЗ'));
     }
     const whens: CaseWhen[] = [];
     // First branch has no leading '!'; subsequent ones do.
@@ -277,7 +278,7 @@ class Parser {
     if (this.match('ELSE')) {
       elseBody = this.parseStmtList('ALL');
     }
-    this.eat('ALL', `ВСЕ для ВЫБОР из строки ${start.line}`);
+    this.eat('ALL', wanted.closing('ВСЕ', 'ВЫБОР', start.line));
     return { kind: 'Case', discriminant, whens, else: elseBody, pos: start };
   }
 
@@ -287,7 +288,7 @@ class Parser {
     if (multiValue) {
       while (this.match('COMMA')) values.push(this.parseExpression());
     }
-    this.eat('COLON', '«:» после условия ветви ВЫБОР');
+    this.eat('COLON', wanted.colonAfterBranch);
     const body = this.parseStmtList('BANG', 'ELSE', 'ALL');
     return { values, body, pos: startPos };
   }
@@ -297,9 +298,9 @@ class Parser {
   private parseLoop(): Stmt {
     const start = this.peek().pos;
     const header = this.parseLoopHeader();
-    this.eat('DCOLON', '«::» перед телом цикла');
+    this.eat('DCOLON', wanted.loopBody);
     const body = this.parseStmtList('ALL');
-    this.eat('ALL', `ВСЕ для цикла из строки ${start.line}`);
+    this.eat('ALL', wanted.loopEnd(start.line));
     return { kind: 'Loop', header, body, pos: start };
   }
 
@@ -315,21 +316,21 @@ class Parser {
       return { kind: 'Repeat', count, pos: t.pos };
     }
     if (this.match('FOR')) {
-      const varName = this.expectIdent('имя переменной цикла');
+      const varName = this.expectIdent(wanted.loopVariable);
       // ДЛЯ x ИЗ collection  vs.  ДЛЯ x ОТ a ДО b [ШАГ s]
       if (this.match('OF')) {
         const collection = this.parseExpression();
         return { kind: 'ForIn', varName, collection, pos: t.pos };
       }
-      this.eat('FROM', 'ОТ или ИЗ');
+      this.eat('FROM', wanted.fromOrIn);
       const from = this.parseExpression();
-      this.eat('TO', 'ДО');
+      this.eat('TO', same('ДО'));
       const to = this.parseExpression();
       let step: Expr | null = null;
       if (this.match('STEP')) step = this.parseExpression();
       return { kind: 'ForRange', varName, from, to, step, pos: t.pos };
     }
-    throw expected('ПОКА, ПОВТОР или ДЛЯ', t);
+    throw expected(wanted.loopKeyword, t);
   }
 
   // ---- I/O ----
@@ -341,18 +342,18 @@ class Parser {
     if (this.match('QUESTION')) {
       // ?items… — shortcut for ВЫВОД :
     } else {
-      this.eat('OUT', 'ВЫВОД');
+      this.eat('OUT', same('ВЫВОД'));
       // optional direction: НА ЭКРАН | НА БУМАГУ | В [ФАЙЛ] name
       if (this.match('TO_DIR')) { // НА
         if (this.match('SCREEN'))      direction = { kind: 'screen' };
         else if (this.match('PAPER'))  direction = { kind: 'paper' };
-        else throw expected('ЭКРАН или БУМАГУ после НА', this.peek());
+        else throw expected(wanted.screenOrPaper, this.peek());
       } else if (this.match('IN_DIR')) { // В
         this.match('FILE'); // optional ФАЙЛ
-        direction = { kind: 'file', handle: this.normalizedIdent('имя файла') };
+        direction = { kind: 'file', handle: this.normalizedIdent(wanted.fileName) };
       }
       if (this.match('NLF')) suppress = true;
-      this.eat('COLON', '«:» перед списком вывода');
+      this.eat('COLON', wanted.colonBeforeOutput);
     }
     const items: OutputItem[] = [this.parseOutputItem()];
     while (this.match('COMMA')) items.push(this.parseOutputItem());
@@ -378,12 +379,12 @@ class Parser {
         direction = { kind: 'dzu' };
       } else {
         this.match('FILE_GEN'); // optional ФАЙЛА
-        direction = { kind: 'file', handle: this.normalizedIdent('имя файла') };
+        direction = { kind: 'file', handle: this.normalizedIdent(wanted.fileName) };
       }
     }
     if (this.match('TEXTS')) mode = 'texts';
     else if (this.match('DATA')) mode = 'data';
-    this.eat('COLON', '«:» перед списком ввода');
+    this.eat('COLON', wanted.colonBeforeInput);
     const targets: LValue[] = [this.parseLValue()];
     while (this.match('COMMA')) targets.push(this.parseLValue());
     return { kind: 'Input', direction, mode, targets, pos: t.pos };
@@ -408,29 +409,29 @@ class Parser {
       return { kind: 'FileOpen', path, handle: normalize(first.text), pos: start };
     }
     const path = this.parseExpression();
-    this.eat('AS', 'КАК');
-    const handle = this.normalizedIdent('имя файла');
+    this.eat('AS', same('КАК'));
+    const handle = this.normalizedIdent(wanted.fileName);
     return { kind: 'FileOpen', path, handle, pos: start };
   }
 
   /** ЗАКРЫТЬ [имя] — without a name, closes every open file */
   private parseFileClose(): Stmt {
     const start = this.eat('CLOSE').pos;
-    const handle = this.atStatementEnd() ? null : this.normalizedIdent('имя файла');
+    const handle = this.atStatementEnd() ? null : this.normalizedIdent(wanted.fileName);
     return { kind: 'FileClose', handle, pos: start };
   }
 
   /** ПОЗИЦИЯ имя = выражение */
   private parseFilePosition(): Stmt {
     const start = this.eat('POSITION').pos;
-    const handle = this.normalizedIdent('имя файла');
-    this.eat('EQ', '«=» в предписании ПОЗИЦИЯ');
+    const handle = this.normalizedIdent(wanted.fileName);
+    this.eat('EQ', wanted.equalsInPosition);
     const value = this.parseExpression();
     return { kind: 'FilePosition', handle, value, pos: start };
   }
 
   /** expect an identifier and return its canonical (upper-case) form. */
-  private normalizedIdent(what: string): string {
+  private normalizedIdent(what: Message): string {
     return normalize(this.expectIdent(what));
   }
 
@@ -462,12 +463,12 @@ class Parser {
     if (expr.kind === 'Call') {
       return { kind: 'ProcCall', callee: expr.callee, args: expr.args, pos: start };
     }
-    if (this.at('EOF')) throw expected('присваивание или вызов процедуры', this.peek());
+    if (this.at('EOF')) throw expected(wanted.action, this.peek());
     if (expr.kind === 'Name') {
       const name = expr.segments.join("'");
-      throw new ParseError(`«${name}» — не предписание; для вызова процедуры нужны скобки: ${name}()`, expr.pos);
+      throw new ParseError(msg.callNeedsBrackets(name), expr.pos);
     }
-    throw new ParseError('Выражение — не предписание: ожидалось присваивание или вызов процедуры', expr.pos);
+    throw new ParseError(msg.notStatement, expr.pos);
   }
 
   private exprToLValue(e: Expr): LValue {
@@ -477,7 +478,7 @@ class Parser {
       case 'Slice': return { kind: 'Slice', obj: this.exprToLValue(e.obj), from: e.from, to: e.to, pos: e.pos };
       case 'Field': return { kind: 'Field', obj: this.exprToLValue(e.obj), field: e.field, pos: e.pos };
       default:
-        throw new ParseError('Присвоить можно только имени, элементу, вырезке или полю', e.pos);
+        throw new ParseError(msg.notAssignable, e.pos);
     }
   }
 
@@ -592,7 +593,7 @@ class Parser {
   private parsePostfix(expr: Expr): Expr {
     for (;;) {
       if (this.match('DOT')) {
-        const field = this.expectIdent('имя поля');
+        const field = this.expectIdent(wanted.fieldName);
         expr = { kind: 'Field', obj: expr, field: normalize(field), pos: expr.pos };
         continue;
       }
@@ -655,7 +656,7 @@ class Parser {
     // In operand position, any identifier-shaped token (including ones the
     // lexer happened to recognise as a keyword, like `И` / `ИЗ`) refers to a name.
     if (isWordToken(t)) return this.parseCompoundName();
-    throw expected('выражение', t);
+    throw expected(wanted.expression, t);
   }
 
   /** `< … >` tuple literal, including empty `<>`. */
@@ -670,7 +671,7 @@ class Parser {
       } finally {
         this.tupleDepth--;
       }
-      this.eat('GT', '«>» в конце кортежа');
+      this.eat('GT', wanted.tupleEnd);
     }
     return { kind: 'TupleLit', items, pos: start };
   }
@@ -680,7 +681,7 @@ class Parser {
     let items: Expr[] = [];
     if (!this.match('RSET')) {
       items = this.bracketed(() => this.parseExpressionList());
-      this.eat('RSET', '«*>» в конце множества');
+      this.eat('RSET', wanted.setEnd);
     }
     return { kind: 'SetLit', items, pos: start };
   }
@@ -692,12 +693,12 @@ class Parser {
       fields.push(this.parseRecordField());
       while (this.match('COMMA')) fields.push(this.parseRecordField());
     }
-    this.eat('RREC', '«¤>» в конце записи');
+    this.eat('RREC', wanted.recordEnd);
     return { kind: 'RecordLit', fields, pos: start };
   }
 
   private parseRecordField(): { name: string; value: Expr } {
-    const name = normalize(this.expectIdent('имя поля записи'));
+    const name = normalize(this.expectIdent(wanted.recordFieldName));
     this.eat('COLON');
     const value = this.bracketed(() => this.parseExpression());
     return { name, value };
@@ -705,28 +706,28 @@ class Parser {
 
   private parseDotName(): Expr {
     const start = this.eat('DOT').pos;
-    const name = this.expectIdent('«пусто» после точки');
+    const name = this.expectIdent(wanted.emptyAfterDot);
     if (normalize(name) === 'ПУСТО') return { kind: 'EmptyLit', pos: start };
-    throw new ParseError(`Неизвестное имя «.${name}» (есть только .пусто)`, start);
+    throw new ParseError(msg.unknownDotName(name), start);
   }
 
   /** identifier ('identifier)*  — compound name. */
   private parseCompoundName(): Expr {
     const t = this.peek();
     if (!isWordToken(t)) {
-      throw expected('имя', t);
+      throw expected(wanted.name, t);
     }
     this.advance();
     const segments: string[] = [normalize(t.text)];
     while (this.at('APOS')) {
       this.advance();
-      segments.push(normalize(this.expectIdent('имя после апострофа')));
+      segments.push(normalize(this.expectIdent(wanted.nameAfterApostrophe)));
     }
     return { kind: 'Name', segments, pos: t.pos };
   }
 
   /** Accept either an IDENT or any identifier-shaped keyword token. */
-  private expectIdent(what: string): string {
+  private expectIdent(what: Message): string {
     const t = this.peek();
     if (!isWordToken(t)) {
       throw expected(what, t);

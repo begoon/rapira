@@ -1,0 +1,129 @@
+# Rapira on the command line
+
+You can run Rapira programs on your own computer. The interpreter is the [`rapira`](https://www.npmjs.com/package/rapira) package on npm. There is no separate installation: `npx` or `bunx` downloads it the first time you run it.
+
+## First run
+
+Save a program as `hello.rap`, in UTF-8:
+
+```rapira
+2 -> Х;
+Х * 5 -> Х;
+? Х;
+```
+
+If you have [Node.js](https://nodejs.org) 18 or newer:
+
+```sh
+npx rapira hello.rap
+```
+
+If you have [Bun](https://bun.sh):
+
+```sh
+bunx rapira hello.rap
+```
+
+Both print `10`. The examples below use `npx`; with Bun, write `bunx` instead and keep the rest.
+
+`npx` and `bunx` may run a version they saved earlier. To get the newest one, add `@latest`:
+
+```sh
+npx rapira@latest hello.rap
+bunx rapira@latest hello.rap
+```
+
+## Installing it
+
+If you use Rapira often, install it and the command gets shorter:
+
+```sh
+npm install -g rapira
+rapira hello.rap
+```
+
+With Bun, the first command is `bun install -g rapira`.
+
+## Interactive session
+
+Without a file name you get an interactive session, which runs each statement as soon as you enter it.
+
+```sh
+npx rapira
+```
+
+```text
+РАПИРА/JS. Ctrl-D — выход.
+РАПИРА> 2 ** 10 -> Х;
+РАПИРА> ? Х;
+1024
+РАПИРА> ДЛЯ К ОТ 1 ДО 3 ::
+....> ? К
+....> ВСЕ;
+1
+2
+3
+```
+
+The `....>` prompt means the statement isn't finished yet. An empty line runs what you have entered as it is. Press Ctrl-D to leave.
+
+## Input
+
+`ВВОД` reads lines from the keyboard. They can also come from a file or another program:
+
+```sh
+npx rapira age.rap < answers.txt
+```
+
+## Drawings
+
+A terminal can't show a drawing. `--svg` saves it as an SVG file, which any browser can open:
+
+```sh
+npx rapira star.rap --svg star.svg
+```
+
+## Files
+
+Unlike the playground on this site, a program here can read and write files with `ОТКРЫТЬ`, `ЗАКРЫТЬ`, `ВЫВОД В ФАЙЛ` and `ВВОД ИЗ ФАЙЛА`. File names are relative to the directory you run the command in. See the [reference](../../SPEC.md#file-io) for details.
+
+A program has access to your files, so read other people's programs before you run them.
+
+## Debugging
+
+With `--debug` the program pauses before its first line:
+
+```sh
+npx rapira hello.rap --debug
+```
+
+| Command | Effect |
+| ------- | ------ |
+| `ШАГ` or Enter | run the next line |
+| `ПУСК` | carry on to the next `СТОП` |
+| `ИМЕНА` | show the names and their values |
+| `ВЫХОД` | abandon the program |
+
+You can also enter any statement, such as `? Х;` or `5 -> Х;`. See the [reference](../../SPEC.md#debugger-6) for details.
+
+## Errors
+
+An error is printed with the file, line, column and the place itself:
+
+```text
+bad.rap:2:5: Деление на 0
+  ? 1 / 0;
+      ^
+```
+
+On the command line these messages are in Russian. The [playground](https://rapira-lang.org/en/) shows them in English: this one is "Division by 0".
+
+The command exits with code 1 after an error and 0 after a successful run, which is useful in scripts.
+
+## All options
+
+| Option | Purpose |
+| ------ | ------- |
+| `--svg FILE` | save the drawing as SVG |
+| `--debug` | pause before the first line |
+| `-h`, `--help` | show short help |
