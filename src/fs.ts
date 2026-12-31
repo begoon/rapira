@@ -105,7 +105,7 @@ export abstract class BufferedFileSystem implements FileSystem {
   seek(handle: string, position: number): void {
     const h = this.handles.get(handle);
     if (!h) throw new Error(`файл «${handle}» не открыт`);
-    if (position < 1) throw new Error(`ПОЗИЦИЯ должна быть ≥ 1 (получено ${position})`);
+    if (position < 1) throw new Error(`номер литеры должен быть ≥ 1 (получено: ${position})`);
     // Clamp to one past EOF (an explicit EOF marker is fine).
     h.readPos = Math.min(position - 1, h.contents.length);
     h.positioned = true;
@@ -126,7 +126,7 @@ export abstract class BufferedFileSystem implements FileSystem {
   readChars(handle: string, n: number): string {
     const h = this.handles.get(handle);
     if (!h) throw new Error(`файл «${handle}» не открыт`);
-    if (n < 0) throw new Error(`ЧТФ: число литер должно быть ≥ 0 (получено ${n})`);
+    if (n < 0) throw new Error(`число литер должно быть ≥ 0 (получено: ${n})`);
     const end = Math.min(h.readPos + n, h.contents.length);
     const s = h.contents.slice(h.readPos, end);
     h.readPos = end;

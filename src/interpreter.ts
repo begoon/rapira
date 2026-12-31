@@ -11,7 +11,7 @@ import {
   display, displayFormatted, typeName, arithmetic,
   indexValue, sliceValue, withIndexAssigned, withSliceAssigned, withFieldAssigned,
 } from './values.ts';
-import { RuntimeError, type Pos } from './errors.ts';
+import { RapiraError, RuntimeError, isStackOverflow, type Pos } from './errors.ts';
 import { type GraphicsSink, NullSink, BufferingSink } from './graphics.ts';
 import { registerGraphics } from './stdlib/gfx.ts';
 import { type FileSystem, InMemoryFileSystem } from './fs.ts';
@@ -69,9 +69,11 @@ function defineNativeFns(env: Env): void {
     define(name, 1, ([a]) => {
       const x = a!;
       if (x.kind !== 'int' && x.kind !== 'real') {
-        throw new RuntimeError(`${name} ожидает число (got ${typeName(x)})`);
+        throw new RuntimeError(`${name} ожидает число (получено: ${typeName(x)})`);
       }
-      return rReal(op(Number(x.value)));
+      const result = op(Number(x.value));
+      if (!Number.isFinite(result)) throw new RuntimeError(`${name} не определён для ${display(x)}`);
+      return rReal(result);
     });
 
   // §Appendix 3, plus a few common-sense aliases.
@@ -79,7 +81,7 @@ function defineNativeFns(env: Env): void {
     const x = a!;
     if (x.kind === 'int')  return rInt(x.value < 0n ? -x.value : x.value);
     if (x.kind === 'real') return rReal(Math.abs(x.value));
-    throw new RuntimeError(`АБС ожидает число (got ${typeName(x)})`);
+    throw new RuntimeError(`АБС ожидает число (получено: ${typeName(x)})`);
   };
   define('АБС', 1, absImpl);
   // Latin alias per Appendix 3 (spec lists `ABS` Latin in its table). Both
@@ -89,7 +91,7 @@ function defineNativeFns(env: Env): void {
     const x = a!;
     if (x.kind === 'int')  return x;
     if (x.kind === 'real') return rInt(Math.trunc(x.value));
-    throw new RuntimeError(`ЦЕЛЧ ожидает число (got ${typeName(x)})`);
+    throw new RuntimeError(`ЦЕЛЧ ожидает число (получено: ${typeName(x)})`);
   });
   numUnary('SQRT', Math.sqrt);
   numUnary('КОР', Math.sqrt);
@@ -109,23 +111,29 @@ function defineNativeFns(env: Env): void {
   define('АЛФ', 1, ([a]) => {
     const x = a!;
     if (x.kind !== 'int') throw new RuntimeError('АЛФ ожидает целое');
+    if (x.value < 0n || x.value > 0x10FFFFn) throw new RuntimeError(`АЛФ: нет литеры с кодом ${x.value}`);
     return rText(String.fromCodePoint(Number(x.value)));
   });
 
   define('ФТЕКСТ', 2, ([a, b]) => {
     const n = a!, ch = b!;
     if (n.kind !== 'int' || ch.kind !== 'text' || ch.value.length !== 1) {
-      throw new RuntimeError('ФТЕКСТ(длина, литера)');
+      throw new RuntimeError('ФТЕКСТ ожидает целую длину и текст из одной литеры');
     }
     return rText(ch.value.repeat(Math.max(0, Number(n.value))));
   });
   define('ФКОРТ', 2, ([a, b]) => {
     const n = a!, el = b!;
-    if (n.kind !== 'int') throw new RuntimeError('ФКОРТ(длина, элемент)');
+    if (n.kind !== 'int') throw new RuntimeError('ФКОРТ ожидает целую длину');
     return rTuple(Array.from({ length: Math.max(0, Number(n.value)) }, () => el));
   });
 
   define('ВИД', 1, ([a]) => rText(typeName(a!)));
+}
+
+/** Runaway recursion, reported at a call site instead of as a JavaScript RangeError. */
+function tooDeep(pos: Pos): RuntimeError {
+  return new RuntimeError('Слишком глубокая рекурсия', pos);
 }
 
 // ---- Interpreter ----
@@ -152,7 +160,7 @@ export class Interpreter {
 
     const requireFsOrThrow = (name: string): FileSystem => {
       if (!host.fs) {
-        throw new RuntimeError(`${name}: файлы недоступны в этой среде исполнения`);
+        throw new RuntimeError('файлы недоступны в этой среде исполнения');
       }
       return host.fs;
     };
@@ -250,7 +258,7 @@ export class Interpreter {
         this.callProcStatement(s.callee, s.args, env, s.pos);
         return;
       case 'If': {
-        if (isTruthy(this.evalExpr(s.cond, env))) {
+        if (isTruthy(this.evalExpr(s.cond, env), s.cond.pos)) {
           for (const st of s.then) this.evalStmt(st, env);
         } else if (s.else) {
           for (const st of s.else) this.evalStmt(st, env);
@@ -268,7 +276,7 @@ export class Interpreter {
           }
         } else {
           for (const w of s.whens) {
-            if (isTruthy(this.evalExpr(w.values[0]!, env))) {
+            if (isTruthy(this.evalExpr(w.values[0]!, env), w.values[0]!.pos)) {
               for (const st of w.body) this.evalStmt(st, env);
               return;
             }
@@ -282,7 +290,7 @@ export class Interpreter {
       case 'Input':  return this.evalInput(s, env);
       case 'Control': {
         const v = this.evalExpr(s.cond, env);
-        if (!isTruthy(v)) {
+        if (!isTruthy(v, s.cond.pos)) {
           this.host.write('СРАБОТАЛ КОНТРОЛЬ\n');
           throw new RuntimeError('КОНТРОЛЬ нарушен', s.pos);
         }
@@ -302,26 +310,23 @@ export class Interpreter {
         const fs = this.requireFs(s.pos);
         const path = this.evalExpr(s.path, env);
         if (path.kind !== 'text') {
-          throw new RuntimeError(`ОТКРЫТЬ ожидает текстовый путь (got ${typeName(path)})`, s.pos);
+          throw new RuntimeError(`ОТКРЫТЬ ожидает текстовый путь (получено: ${typeName(path)})`, s.pos);
         }
-        try { fs.open(path.value, s.handle); }
-        catch (e) { throw new RuntimeError(`ОТКРЫТЬ: ${(e as Error).message}`, s.pos); }
+        this.fileOp('ОТКРЫТЬ', s.pos, () => fs.open(path.value, s.handle));
         return;
       }
       case 'FileClose': {
         const fs = this.requireFs(s.pos);
-        try { fs.close(s.handle); }
-        catch (e) { throw new RuntimeError(`ЗАКРЫТЬ: ${(e as Error).message}`, s.pos); }
+        this.fileOp('ЗАКРЫТЬ', s.pos, () => fs.close(s.handle));
         return;
       }
       case 'FilePosition': {
         const fs = this.requireFs(s.pos);
         const v = this.evalExpr(s.value, env);
         if (v.kind !== 'int') {
-          throw new RuntimeError(`ПОЗИЦИЯ ожидает целое (got ${typeName(v)})`, s.pos);
+          throw new RuntimeError(`ПОЗИЦИЯ ожидает целое (получено: ${typeName(v)})`, s.pos);
         }
-        try { fs.seek(s.handle, Number(v.value)); }
-        catch (e) { throw new RuntimeError(`ПОЗИЦИЯ: ${(e as Error).message}`, s.pos); }
+        this.fileOp('ПОЗИЦИЯ', s.pos, () => fs.seek(s.handle, Number(v.value)));
         return;
       }
     }
@@ -329,9 +334,18 @@ export class Interpreter {
 
   private requireFs(pos: Pos): FileSystem {
     if (!this.host.fs) {
-      throw new RuntimeError('Файлы недоступны в этой среде исполнения (нет fs у хоста)', pos);
+      throw new RuntimeError('Файлы недоступны в этой среде исполнения', pos);
     }
     return this.host.fs;
+  }
+
+  /** Run a file-system operation, attaching the position and statement name to its errors. */
+  private fileOp<T>(name: string, pos: Pos, operation: () => T): T {
+    try {
+      return operation();
+    } catch (e) {
+      throw new RuntimeError(`${name}: ${(e as Error).message}`, pos);
+    }
   }
 
   private evalLoop(header: LoopHeader, body: Stmt[], env: Env): void {
@@ -346,7 +360,7 @@ export class Interpreter {
     };
     switch (header.kind) {
       case 'While': {
-        while (isTruthy(this.evalExpr(header.cond, env))) if (!runBody()) return;
+        while (isTruthy(this.evalExpr(header.cond, env), header.cond.pos)) if (!runBody()) return;
         return;
       }
       case 'Repeat': {
@@ -379,7 +393,7 @@ export class Interpreter {
         const items: RValue[] =
           coll.kind === 'tuple' || coll.kind === 'set' ? coll.items :
           coll.kind === 'text' ? Array.from(coll.value).map(rText) :
-          (() => { throw new RuntimeError(`ДЛЯ … ИЗ ожидает кортеж/множество/текст (got ${typeName(coll)})`, header.pos); })();
+          (() => { throw new RuntimeError(`ДЛЯ … ИЗ ожидает кортеж/множество/текст (получено: ${typeName(coll)})`, header.pos); })();
         for (const v of items) {
           env.set(header.varName, v);
           if (!runBody()) return;
@@ -395,13 +409,18 @@ export class Interpreter {
       const v = this.evalExpr(it.expr, env);
       const w = it.width ? this.toIntOrNull(this.evalExpr(it.width, env)) : null;
       const p = it.precision ? this.toIntOrNull(this.evalExpr(it.precision, env)) : null;
-      parts.push(displayFormatted(v, w, p));
+      try {
+        parts.push(displayFormatted(v, w, p));
+      } catch (e) {
+        if (!(e instanceof RangeError) || isStackOverflow(e)) throw e;
+        throw new RuntimeError('Недопустимая ширина или точность вывода', it.expr.pos);
+      }
     }
     const text = parts.join('') + (s.suppressNewline ? '' : '\n');
     if (s.direction.kind === 'file') {
       const fs = this.requireFs(s.pos);
-      try { fs.writeText(s.direction.handle, text); }
-      catch (e) { throw new RuntimeError(`ВЫВОД В ФАЙЛ: ${(e as Error).message}`, s.pos); }
+      const { handle } = s.direction;
+      this.fileOp('ВЫВОД В ФАЙЛ', s.pos, () => fs.writeText(handle, text));
       return;
     }
     if (s.direction.kind === 'paper') {
@@ -420,7 +439,8 @@ export class Interpreter {
     const readLine = (): string | null => {
       if (s.direction.kind === 'file') {
         const fs = this.requireFs(s.pos);
-        return fs.atEof(s.direction.handle) ? null : fs.readLine(s.direction.handle);
+        const { handle } = s.direction;
+        return this.fileOp('ВВОД ИЗ ФАЙЛА', s.pos, () => fs.atEof(handle) ? null : fs.readLine(handle));
       }
       if (this.inputPrompt && s.direction.kind === 'console') this.host.write(this.inputPrompt);
       return this.host.readLine();
@@ -471,19 +491,19 @@ export class Interpreter {
       case 'Index': {
         const cur = this.lvalueRead(target.obj, env);
         const idxs = target.indices.map((e) => this.evalExpr(e, env));
-        this.lvalueWrite(target.obj, withIndexAssigned(cur, idxs, value), env, pos);
+        this.lvalueWrite(target.obj, withIndexAssigned(cur, idxs, value, target.pos), env, pos);
         return;
       }
       case 'Slice': {
         const cur = this.lvalueRead(target.obj, env);
         const a = target.from ? this.toIntOrNull(this.evalExpr(target.from, env)) : null;
         const b = target.to   ? this.toIntOrNull(this.evalExpr(target.to,   env)) : null;
-        this.lvalueWrite(target.obj, withSliceAssigned(cur, a, b, value), env, pos);
+        this.lvalueWrite(target.obj, withSliceAssigned(cur, a, b, value, target.pos), env, pos);
         return;
       }
       case 'Field': {
         const cur = this.lvalueRead(target.obj, env);
-        this.lvalueWrite(target.obj, withFieldAssigned(cur, target.field, value), env, pos);
+        this.lvalueWrite(target.obj, withFieldAssigned(cur, target.field, value, target.pos), env, pos);
         return;
       }
     }
@@ -494,18 +514,18 @@ export class Interpreter {
       case 'Name':  return env.get(target.segments[0]!);
       case 'Index': {
         const obj = this.lvalueRead(target.obj, env);
-        return indexValue(obj, target.indices.map((e) => this.evalExpr(e, env)));
+        return indexValue(obj, target.indices.map((e) => this.evalExpr(e, env)), target.pos);
       }
       case 'Slice': {
         const obj = this.lvalueRead(target.obj, env);
         const a = target.from ? this.toIntOrNull(this.evalExpr(target.from, env)) : null;
         const b = target.to   ? this.toIntOrNull(this.evalExpr(target.to,   env)) : null;
-        return sliceValue(obj, a, b);
+        return sliceValue(obj, a, b, target.pos);
       }
       case 'Field': {
         const obj = this.lvalueRead(target.obj, env);
         if (obj.kind !== 'record') {
-          throw new RuntimeError(`.${target.field} требует запись (got ${typeName(obj)})`);
+          throw new RuntimeError(`.${target.field} требует запись (получено: ${typeName(obj)})`, target.pos);
         }
         return obj.fields.get(target.field) ?? EMPTY;
       }
@@ -542,18 +562,18 @@ export class Interpreter {
       case 'Index': {
         const obj = this.evalExpr(e.obj, env);
         const idxs = e.indices.map((x) => this.evalExpr(x, env));
-        return indexValue(obj, idxs);
+        return indexValue(obj, idxs, e.pos);
       }
       case 'Slice': {
         const obj = this.evalExpr(e.obj, env);
         const a = e.from ? this.toIntOrNull(this.evalExpr(e.from, env)) : null;
         const b = e.to   ? this.toIntOrNull(this.evalExpr(e.to,   env)) : null;
-        return sliceValue(obj, a, b);
+        return sliceValue(obj, a, b, e.pos);
       }
       case 'Field': {
         const obj = this.evalExpr(e.obj, env);
         if (obj.kind !== 'record') {
-          throw new RuntimeError(`.${e.field} требует запись (got ${typeName(obj)})`, e.pos);
+          throw new RuntimeError(`.${e.field} требует запись (получено: ${typeName(obj)})`, e.pos);
         }
         const v = obj.fields.get(e.field);
         return v ?? EMPTY;
@@ -567,11 +587,11 @@ export class Interpreter {
       case 'neg':
         if (v.kind === 'int')  return rInt(-v.value);
         if (v.kind === 'real') return rReal(-v.value);
-        throw new RuntimeError(`Унарный минус ожидает число (got ${typeName(v)})`, pos);
+        throw new RuntimeError(`Унарный минус ожидает число (получено: ${typeName(v)})`, pos);
       case 'not':
         if (v.kind === 'logical') return rLog(!v.value);
-        throw new RuntimeError(`НЕ ожидает логическое (got ${typeName(v)})`, pos);
-      case 'len': return rInt(len(v));
+        throw new RuntimeError(`НЕ ожидает логическое (получено: ${typeName(v)})`, pos);
+      case 'len': return rInt(len(v, pos));
     }
   }
 
@@ -579,24 +599,24 @@ export class Interpreter {
     // Short-circuit for И / ИЛИ.
     if (op === 'and') {
       const l = this.evalExpr(lE, env);
-      if (!isTruthy(l)) return NO;
-      return rLog(isTruthy(this.evalExpr(rE, env)));
+      if (!isTruthy(l, lE.pos)) return NO;
+      return rLog(isTruthy(this.evalExpr(rE, env), rE.pos));
     }
     if (op === 'or') {
       const l = this.evalExpr(lE, env);
-      if (isTruthy(l)) return YES;
-      return rLog(isTruthy(this.evalExpr(rE, env)));
+      if (isTruthy(l, lE.pos)) return YES;
+      return rLog(isTruthy(this.evalExpr(rE, env), rE.pos));
     }
     const l = this.evalExpr(lE, env);
     const r = this.evalExpr(rE, env);
     switch (op) {
       case 'eq':  return rLog( equals(l, r));
       case 'neq': return rLog(!equals(l, r));
-      case 'lt':  return rLog(compareNumeric(l, r) < 0);
-      case 'gt':  return rLog(compareNumeric(l, r) > 0);
-      case 'leq': return rLog(compareNumeric(l, r) <= 0);
-      case 'geq': return rLog(compareNumeric(l, r) >= 0);
-      case 'in':   return rLog(isMember(l, r));
+      case 'lt':  return rLog(compareNumeric(l, r, pos) < 0);
+      case 'gt':  return rLog(compareNumeric(l, r, pos) > 0);
+      case 'leq': return rLog(compareNumeric(l, r, pos) <= 0);
+      case 'geq': return rLog(compareNumeric(l, r, pos) >= 0);
+      case 'in':   return rLog(isMember(l, r, pos));
       case 'kind': return rLog(typeName(l) === typeName(r));
       case 'add': return this.addOp(l, r, pos);
       case 'sub': return this.subOp(l, r, pos);
@@ -645,14 +665,36 @@ export class Interpreter {
 
   // -------- calls --------
 
+  /** Natives don't know where they were called from; their errors get `pos` here. */
+  private callNative(callee: RValue & { kind: 'native' }, args: RValue[], pos: Pos): RValue {
+    if (callee.arity !== null && args.length !== callee.arity) {
+      throw new RuntimeError(`${callee.name} ожидает ${callee.arity} арг., получено ${args.length}`, pos);
+    }
+    try {
+      return callee.fn(args);
+    } catch (e) {
+      if (isStackOverflow(e)) throw e;
+      if (e instanceof RapiraError) throw new RuntimeError(e.message, e.pos ?? pos);
+      if (e instanceof RangeError) throw new RuntimeError(`${callee.name}: недопустимое значение аргумента`, pos);
+      throw new RuntimeError(`${callee.name}: ${(e as Error).message}`, pos);
+    }
+  }
+
+  private notCallable(calleeE: Expr, callee: RValue, pos: Pos): RuntimeError {
+    const name = calleeE.kind === 'Name' ? `«${calleeE.segments.join("'")}»` : 'Значение';
+    return new RuntimeError(
+      callee.kind === 'empty'
+        ? `${name} не определено: нет такой процедуры или функции`
+        : `${name} — не процедура и не функция (получено: ${typeName(callee)})`,
+      pos,
+    );
+  }
+
   private callExpr(calleeE: Expr, argsE: Expr[], env: Env, pos: Pos): RValue {
     const callee = this.evalExpr(calleeE, env);
     if (callee.kind === 'native') {
       const args = argsE.map((a) => this.evalExpr(a, env));
-      if (callee.arity !== null && args.length !== callee.arity) {
-        throw new RuntimeError(`${callee.name} ожидает ${callee.arity} арг., получено ${args.length}`, pos);
-      }
-      return callee.fn(args);
+      return this.callNative(callee, args, pos);
     }
     if (callee.kind === 'func') {
       const args = argsE.map((a) => this.evalExpr(a, env));
@@ -661,17 +703,14 @@ export class Interpreter {
     if (callee.kind === 'proc') {
       throw new RuntimeError(`Процедура «${callee.def.name}» вызвана как функция`, pos);
     }
-    throw new RuntimeError(`Не вызываемо: ${typeName(callee)}`, pos);
+    throw this.notCallable(calleeE, callee, pos);
   }
 
   private callProcStatement(calleeE: Expr, argsE: Expr[], env: Env, pos: Pos): void {
     const callee = this.evalExpr(calleeE, env);
     if (callee.kind === 'native') {
       const args = argsE.map((a) => this.evalExpr(a, env));
-      if (callee.arity !== null && args.length !== callee.arity) {
-        throw new RuntimeError(`${callee.name} ожидает ${callee.arity} арг., получено ${args.length}`, pos);
-      }
-      callee.fn(args);                                       // ignore return
+      this.callNative(callee, args, pos);                    // ignore return
       return;
     }
     if (callee.kind === 'proc') {
@@ -684,7 +723,7 @@ export class Interpreter {
       this.runFunc(callee.def, args, pos);
       return;
     }
-    throw new RuntimeError(`Не вызываемо: ${typeName(callee)}`, pos);
+    throw this.notCallable(calleeE, callee, pos);
   }
 
   private runFunc(def: FuncDef, args: RValue[], pos: Pos): RValue {
@@ -694,8 +733,12 @@ export class Interpreter {
     const local = new Env(this.global);
     def.params.forEach((p, i) => local.declare(p.name, args[i]!));
     for (const n of def.locals) local.declare(n, EMPTY);
-    this.runRoutineBody(def.body, local);
-    return this.evalExpr(def.result, local);
+    try {
+      this.runRoutineBody(def.body, local);
+      return this.evalExpr(def.result, local);
+    } catch (e) {
+      throw isStackOverflow(e) ? tooDeep(pos) : e;
+    }
   }
 
   /** ВЫХОД leaves the enclosing routine only; РЕЗ and out/inout write-back still happen. */
@@ -722,7 +765,7 @@ export class Interpreter {
         local.declare(p.name, EMPTY);
         inoutBindings.push({ param: p, argExpr });
       } else { // inout
-        const lv = this.exprToLValue(argExpr, p.pos);
+        const lv = this.exprToLValue(argExpr);
         const initial = this.lvalueRead(lv, callerEnv);
         local.declare(p.name, initial);
         inoutBindings.push({ param: p, argExpr });
@@ -730,22 +773,26 @@ export class Interpreter {
     });
     for (const n of def.locals) local.declare(n, EMPTY);
 
-    this.runRoutineBody(def.body, local);
+    try {
+      this.runRoutineBody(def.body, local);
+    } catch (e) {
+      throw isStackOverflow(e) ? tooDeep(pos) : e;
+    }
 
     // Write back out / inout parameters to caller-side lvalues.
     for (const { param, argExpr } of inoutBindings) {
-      const lv = this.exprToLValue(argExpr, param.pos);
-      this.evalAssign(lv, local.get(param.name), callerEnv, param.pos);
+      const lv = this.exprToLValue(argExpr);
+      this.evalAssign(lv, local.get(param.name), callerEnv, argExpr.pos);
     }
   }
 
-  private exprToLValue(e: Expr, pos: Pos): LValue {
+  private exprToLValue(e: Expr): LValue {
     switch (e.kind) {
       case 'Name':  return { kind: 'Name',  segments: e.segments, pos: e.pos };
-      case 'Index': return { kind: 'Index', obj: this.exprToLValue(e.obj, pos), indices: e.indices, pos: e.pos };
-      case 'Slice': return { kind: 'Slice', obj: this.exprToLValue(e.obj, pos), from: e.from, to: e.to, pos: e.pos };
-      case 'Field': return { kind: 'Field', obj: this.exprToLValue(e.obj, pos), field: e.field, pos: e.pos };
-      default: throw new RuntimeError(`Аргумент для out/inout параметра должен быть присваиваемым (got ${e.kind})`, pos);
+      case 'Index': return { kind: 'Index', obj: this.exprToLValue(e.obj), indices: e.indices, pos: e.pos };
+      case 'Slice': return { kind: 'Slice', obj: this.exprToLValue(e.obj), from: e.from, to: e.to, pos: e.pos };
+      case 'Field': return { kind: 'Field', obj: this.exprToLValue(e.obj), field: e.field, pos: e.pos };
+      default: throw new RuntimeError('Выходному или возвратному параметру нужно имя, элемент, вырезка или поле, а не выражение', e.pos);
     }
   }
 }

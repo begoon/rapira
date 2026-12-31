@@ -388,6 +388,10 @@ Position 1 is the first character. Values past EOF clamp to one-past-end (subseq
 
 **Host capability**: The CLI host (`cli/index.ts` → `cli/fs.ts`) provides `NodeFileSystem` backed by `node:fs`. The web playground host omits `fs` entirely, so any file op throws `Файлы недоступны в этой среде исполнения` — keeps the playground sandboxed. Tests use `InMemoryFileSystem` from `src/fs.ts`.
 
+## Errors
+
+Error messages are in Russian and carry a 1-based line and column, for syntax and runtime errors alike. The CLI prints `файл:строка:столбец: сообщение` followed by the source line and a caret; the playground shows the position in its status bar. In the REPL, lines are numbered across the whole session. Runaway recursion, functions outside their domain (`SQRT(-1)`, `LN(0)`) and failed file operations are ordinary runtime errors.
+
 ## Deferred from MVP
 
 - Modules (`СТАРТ`, `ФИНИШ`, `ДОСТУПНО`, `МОДУЛЬ`)

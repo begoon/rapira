@@ -81,7 +81,7 @@ export function tokenize(src: string): Token[] {
         if (peek() === '*' && peek(1) === ')') { depth--; advance(2); continue; }
         advance();
       }
-      if (depth !== 0) throw new LexError('Unterminated (* … *) comment', start);
+      if (depth !== 0) throw new LexError('Комментарий (* … *) не закрыт', start, true);
       continue;
     }
 
@@ -136,7 +136,7 @@ export function tokenize(src: string): Token[] {
         j++;
         if (src[j] === '+' || src[j] === '-') j++;
         if (!isDigit(src[j] ?? '')) {
-          throw new LexError('Malformed real literal: expected digits after exponent', start);
+          throw new LexError('Неверное дробное число: после Е нужны цифры порядка', start);
         }
         while (j < src.length && isDigit(src[j]!)) j++;
       }
@@ -153,20 +153,21 @@ export function tokenize(src: string): Token[] {
     if (c === '"') {
       advance(); // open quote
       let buf = '';
+      let closed = false;
       while (i < src.length) {
         const ch = peek();
-        if (ch === '\n' || ch === '\r') {
-          throw new LexError('Unterminated text literal (newline inside string)', start);
-        }
+        if (ch === '\n' || ch === '\r') break;
         if (ch === '"') {
           if (peek(1) === '"') { buf += '"'; advance(2); continue; }
           advance(); // close quote
+          closed = true;
           out.push({ kind: 'TEXT', text: `"${buf}"`, pos: start, value: buf });
           break;
         }
         buf += ch;
         advance();
       }
+      if (!closed) throw new LexError('Текст не закрыт кавычкой до конца строки', start);
       continue;
     }
 
@@ -189,7 +190,7 @@ export function tokenize(src: string): Token[] {
       continue;
     }
 
-    throw new LexError(`Unexpected character: ${JSON.stringify(c)}`, start);
+    throw new LexError(`Недопустимый символ «${String.fromCodePoint(src.codePointAt(i)!)}»`, start);
   }
 
   out.push({ kind: 'EOF', text: '', pos: here() });

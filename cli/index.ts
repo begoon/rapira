@@ -139,11 +139,14 @@ function readLineSync(): string | null {
 
 function reportError(e: unknown, source: string, sourceName: string): void {
     if (e instanceof RapiraError) {
-        process.stderr.write(`${sourceName}:${e.pos?.line ?? "?"}:${e.pos?.col ?? "?"}: ${e.message}\n`);
+        const where = e.pos ? `:${e.pos.line}:${e.pos.col}` : "";
+        process.stderr.write(`${sourceName}${where}: ${e.message}\n`);
         if (e.pos) {
             const line = source.split("\n")[e.pos.line - 1] ?? "";
             process.stderr.write(`  ${line}\n`);
-            process.stderr.write(`  ${" ".repeat(Math.max(0, e.pos.col - 1))}^\n`);
+            // Keep tabs so the caret lines up with the source line above.
+            const indent = line.slice(0, e.pos.col - 1).replace(/[^\t]/g, " ");
+            process.stderr.write(`  ${indent}^\n`);
         }
     } else if (e instanceof Error) {
         process.stderr.write(`${sourceName}: ${e.message}\n`);
@@ -166,7 +169,12 @@ function flushFiles(host: ConsoleHost, source: string, sourceName: string): bool
 // ---- Run a file ----
 
 function runFile(path: string, args: Args): void {
-    const source = readFileSync(path, "utf8");
+    let source: string;
+    try {
+        source = readFileSync(path, "utf8");
+    } catch (e) {
+        die(`cannot read ${path}: ${(e as NodeJS.ErrnoException).code ?? e}`);
+    }
     const gfx = args.svgOut ? new BufferingSink() : undefined;
     const host = new ConsoleHost(gfx ?? noopSink());
     const interp = new Interpreter(host);
@@ -204,18 +212,23 @@ function runRepl(args: Args): void {
     process.stdout.write("РАПИРА/JS. Ctrl-D — выход.\n");
 
     const buffer: string[] = [];
+    // Everything run so far. Each input is parsed at its line within the session,
+    // so an error inside an earlier procedure still shows that procedure's line.
+    let session = "";
     const prompt = (): void => {
         process.stdout.write(buffer.length === 0 ? "РАПИРА> " : "....> ");
     };
     prompt();
 
     const runBuffer = (): void => {
-        const src = buffer.join("\n");
+        const src = buffer.join("\n") + "\n";
         buffer.length = 0;
+        const linesBefore = session.split("\n").length - 1;
+        session += src;
         try {
-            interp.run(parse(tokenize(src)));
+            interp.run(parse(tokenize("\n".repeat(linesBefore) + src)));
         } catch (e) {
-            reportError(e, src, "<repl>");
+            reportError(e, session, "<repl>");
         }
     };
 
@@ -267,19 +280,12 @@ function runRepl(args: Args): void {
  * syntactically broken in a way we should surface immediately.
  */
 function classifyInput(src: string): "complete" | "incomplete" | "error" {
-    let tokens;
     try {
-        tokens = tokenize(src);
-    } catch (e) {
-        if (e instanceof LexError && /Unterminated/i.test(e.message)) return "incomplete";
-        return "error";
-    }
-    try {
-        parse(tokens);
+        parse(tokenize(src));
         return "complete";
     } catch (e) {
-        if (e instanceof ParseError && /got EOF/.test(e.message)) return "incomplete";
-        return "error";
+        const incomplete = (e instanceof LexError || e instanceof ParseError) && e.incomplete;
+        return incomplete ? "incomplete" : "error";
     }
 }
 

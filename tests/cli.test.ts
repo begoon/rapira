@@ -78,4 +78,25 @@ describe('CLI', () => {
       rmSync(dir, { recursive: true });
     }
   });
+
+  test('an error points at its line once, with the caret aligned under tabs', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'rapira-test-'));
+    try {
+      const program = join(dir, 'fail.rap');
+      writeFileSync(program, '? 1;\n\t? АЛФ("а");\n');
+      const r = runCli([program]);
+      expect(r.stderr).toBe(`${program}:2:4: АЛФ ожидает целое\n  \t? АЛФ("а");\n  \t  ^\n`);
+    } finally {
+      rmSync(dir, { recursive: true });
+    }
+  });
+
+  test('REPL continues unfinished input and shows the line of an earlier procedure', () => {
+    const input = 'ПРОЦ П;\n  ? 1 / 0\nКНЦ;\n? 2 +\n3;\nП();\n? "abc\n? 7;\n';
+    const r = spawnSync('bun', ['run', CLI], { encoding: 'utf8', input, timeout: 4000 });
+    expect(r.stdout).toContain('5\n');
+    expect(r.stdout).toContain('7\n');
+    expect(r.stderr).toContain('<repl>:2:7: Деление на 0\n    ? 1 / 0\n');
+    expect(r.stderr).toContain('<repl>:7:3: Текст не закрыт');
+  });
 });
