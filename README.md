@@ -21,6 +21,10 @@ A TypeScript / Bun interpreter for **РАПИРА** — the Soviet educational p
 ВСЕ;
 ```
 
+An authentic screenshot of a Rapira program from that era, part of a railway game:
+
+![Screenshot of a Rapira listing, lines 247–278, with the procedure ВПЕРЕД that moves a train](./assets/rapira-example.png)
+
 ## Overview
 
 The interpreter follows the 1985 description of the language: Russian keywords, case-insensitive names, tuples `< >`, sets `<* *>` and records `<¤ ¤>`, procedures with input, output and in-out parameters, and functions that end with `РЕЗ:`. [`SPEC.md`](./SPEC.md) lists what is supported and where it differs from the original.
