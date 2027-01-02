@@ -93,14 +93,15 @@ If you have [`just`](https://github.com/casey/just) installed, you can use the r
 - [`CHANGELOG.md`](./CHANGELOG.md) — what changed in each release.
 - [`CLAUDE.md`](./CLAUDE.md) — onboarding notes for working on this codebase.
 
-## Forum threads
+## News and discussion
 
-News about the project is posted in these threads, in Russian:
+News about the project is posted in these places, in Russian, and readers comment there:
 
 - [nedopc.org](http://www.nedopc.org/forum/viewtopic.php?t=24124)
 - [zx-pk.ru, Агат section](https://zx-pk.ru/showthread.php?t=36645)
+- [Habr article](https://habr.com/en/articles/1127288/)
 
-Their first posts show `assets/rapira-pie.png` and `assets/rapira-snowman.png` straight from this repository, so keep those files where they are.
+The first posts of the two forum threads show `assets/rapira-pie.png` and `assets/rapira-snowman.png` straight from this repository, so keep those files where they are.
 
 ## License
 
